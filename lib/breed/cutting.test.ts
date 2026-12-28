@@ -81,6 +81,13 @@ describe('cutting plan', () => {
   });
 });
 
+test('a finished shell stays as it is, however many steps are asked for', () => {
+  const shell = raise(fromCode('BW5da7sT8merQvpZrHImbqUwowv6_6tEpe8hR')!);
+  const finished = shell.position.slice();
+  shell.step();
+  expect(Buffer.from(shell.position.buffer).equals(Buffer.from(finished.buffer))).toBe(true);
+});
+
 test('a known shell keeps its list', () => {
   const { laths, bolts } = planCutting(raise(fromCode('BHzg4MW59MGLWdR05Q4Q-pae4bEa9tBrg_Rr9')!));
   expect([laths.length, bolts].every((count) => count > 20)).toBe(true);

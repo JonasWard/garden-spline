@@ -323,7 +323,9 @@ export class Mats {
     return count;
   }
 
+  /** Does nothing once the shell is finished, or its laths would lose their exact length again. */
   step() {
+    if (this.steps >= STEPS) return;
     const { position: P, velocity: V, before: Q, free, laths, bends } = this;
     Q.set(P);
     for (let q = 0; q < P.length; q++) {
