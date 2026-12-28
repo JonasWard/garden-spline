@@ -30,6 +30,8 @@ export type GridShellSceneProps = {
   axisType: AxisType;
   beam: BeamType;
   viewSettings: ViewSettings;
+  /** Leaves out beams and pattern lines, for designs too large to build. */
+  hideBeams?: boolean;
   onControlPointsChange: (positions: Vector3[]) => void;
   /** Increment after loading configurator state to frame the scene. */
   cameraFitKey?: number;
@@ -45,6 +47,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
   axisType,
   beam,
   viewSettings,
+  hideBeams = false,
   onControlPointsChange,
   cameraFitKey = 0,
   configuratorState,
@@ -110,13 +113,13 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
           showGround={!isPdfExporting}
           showHuman={!isPdfExporting}
         />
-        {!isPdfExporting && viewSettings.showAxis && (
+        {!isPdfExporting && !hideBeams && viewSettings.showAxis && (
           <AxisRender2d axis={axisType} referenceSurface={referenceSurface} />
         )}
-        {!isPdfExporting && viewSettings.showAxis3d && (
+        {!isPdfExporting && !hideBeams && viewSettings.showAxis3d && (
           <AxisRender3d axis={axisType} referenceSurface={referenceSurface} />
         )}
-        {(isPdfExporting || viewSettings.showBeam) && (
+        {!hideBeams && (isPdfExporting || viewSettings.showBeam) && (
           <BeamRender axis={axisType} referenceSurface={referenceSurface} beam={beam} />
         )}
         {!isPdfExporting && viewSettings.showReferenceSurfaceVisualisation && (

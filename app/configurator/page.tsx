@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { GridShellScene } from '@/components/GridShellScene';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import { Vector3 } from 'three';
+import { isBeamDesignTooLarge } from '@/lib/components/logic/beam/estimate-beam-size';
 import {
   absoluteToControlPointDeltas,
   resizeControlPointDeltas,
@@ -66,6 +67,8 @@ function ConfiguratorPageContent() {
     () => ({ ...referenceSurfaceBase, controlPoints: resolveControlPoints(referenceSurfaceBase, controlPointDeltas) }),
     [referenceSurfaceBase, controlPointDeltas]
   );
+
+  const tooLarge = isBeamDesignTooLarge(axisType, referenceSurfaceBase, beam);
 
   const configuratorState = useMemo<ConfiguratorState>(
     () => ({ axisType, referenceSurfaceBase, controlPointDeltas, beam, viewSettings }),
@@ -151,6 +154,7 @@ function ConfiguratorPageContent() {
         axisType={axisType}
         beam={beam}
         viewSettings={viewSettings}
+        hideBeams={tooLarge}
         cameraFitKey={cameraFitKey}
         configuratorState={configuratorState}
         shareUrl={shareUrl}
@@ -166,16 +170,24 @@ function ConfiguratorPageContent() {
         <SceneMessage>This link could not be read, so you are seeing the default design. It may be incomplete.</SceneMessage>
       )}
 
+      {tooLarge && (
+        <SceneMessage>Too many beams to draw. Increase the pattern&apos;s global size, or use a smaller grid.</SceneMessage>
+      )}
+
       <ZoomToExtentsButton onClick={() => setCameraFitKey((k) => k + 1)} />
 
       <ConfiguratorPanel
         shareUrl={shareUrl}
         pdfExporting={isPdfExporting}
-        onDownloadPdf={() => {
-          if (isPdfExporting) return;
-          setIsPdfExporting(true);
-          setPdfExportKey((k) => k + 1);
-        }}
+        onDownloadPdf={
+          tooLarge
+            ? undefined
+            : () => {
+                if (isPdfExporting) return;
+                setIsPdfExporting(true);
+                setPdfExportKey((k) => k + 1);
+              }
+        }
         sections={[
           { id: 'axis', content: <AxisSettings axis={axisType} setAxis={setAxisType} /> },
           {
