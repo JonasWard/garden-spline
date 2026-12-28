@@ -158,3 +158,17 @@
   max-height: calc(90svh - 3rem);
   padding: 0 0.5rem 0.5rem;
 }
+
+.point-toolbar {
+  position: fixed;
+  z-index: 85;
+  bottom: 1rem;
+  left: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100vw - 6rem);
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: #1a1a1ae6;
+}

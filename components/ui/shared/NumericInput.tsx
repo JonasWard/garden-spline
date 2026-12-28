@@ -11,10 +11,12 @@ export const NumericInput: React.FC<{
   onChange: (value: number) => void;
   inputRef?: Ref<HTMLInputElement>;
   label?: string;
+  /** Accessible name when there is no visible label. */
+  ariaLabel?: string;
   onFocus?: () => void;
   /** Return `false` to skip commit on blur (e.g. Escape). */
   onBlur?: () => boolean | void;
-}> = ({ value, onChange, inputRef, step = 1, isInteger = false, label, min, max, onFocus, onBlur }) => {
+}> = ({ value, onChange, inputRef, step = 1, isInteger = false, label, ariaLabel, min, max, onFocus, onBlur }) => {
   const [internalValue, setInternalValue] = useState<string>(value.toString());
 
   useEffect(() => {
@@ -37,6 +39,7 @@ export const NumericInput: React.FC<{
     <LabelWrapper label={label}>
       <input
         type="number"
+        aria-label={ariaLabel}
         className="bg-black/30 border border-white/20 rounded-lg px-3 py-2 outline-none focus:border-[#f3d5a3] text-white w-full min-w-[7.5rem]"
         ref={inputRef}
         value={internalValue}

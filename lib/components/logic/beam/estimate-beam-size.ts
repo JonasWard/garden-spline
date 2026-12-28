@@ -7,6 +7,9 @@ import { AXIS_BEAM_UV_SAMPLE_STEP } from './generate-axis-beam-geometry';
 /** Largest number of cross-sections that is still built: about a second of work on a laptop. */
 export const MAX_BEAM_SECTIONS = 400_000;
 
+/** Up to this size, beams follow a control point while it is dragged; larger designs update on release. */
+export const MAX_LIVE_BEAM_SECTIONS = 40_000;
+
 /** Approximate number of beam cross-sections a design needs, without generating any of them. */
 export const estimateBeamSections = (
   axis: AxisType,

@@ -19,6 +19,8 @@ import { ConfiguratorPanel } from '@/components/ui/configurator/ConfiguratorPane
 import { ZoomToExtentsButton } from '@/components/ui/configurator/ZoomToExtentsButton';
 import { SceneMessage } from '@/components/ui/configurator/SceneMessage';
 import { BeamSettings } from '@/components/ui/configurator/BeamSettings';
+import { PointToolbar } from '@/components/ui/configurator/PointToolbar';
+import { useR3FStore } from '@/store/r3f-store';
 import { ControlPointSettings } from '@/components/ui/configurator/ControlPointSettings';
 import {
   createDefaultConfiguratorState,
@@ -138,9 +140,15 @@ function ConfiguratorPageContent() {
 
   const onPdfExportComplete = useCallback(() => setIsPdfExporting(false), []);
 
+  const onControlPointsChange = useCallback(
+    (positions: Vector3[]) => setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions)),
+    [referenceSurfaceBase]
+  );
+
   const onReferenceSurfaceBaseChange = useCallback(
     (referenceSurface: ReferenceSurfaceBase) => {
       setReferenceSurfaceBase(referenceSurface);
+      useR3FStore.getState().setSelectedControlPoint(null);
       setControlPointDeltas((deltas) => resizeControlPointDeltas(referenceSurfaceBase, referenceSurface, deltas));
     },
     [referenceSurfaceBase]
@@ -161,10 +169,10 @@ function ConfiguratorPageContent() {
         pdfExportKey={pdfExportKey}
         isPdfExporting={isPdfExporting}
         onPdfExportComplete={onPdfExportComplete}
-        onControlPointsChange={(positions: Vector3[]) => {
-          setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions));
-        }}
+        onControlPointsChange={onControlPointsChange}
       />
+
+      <PointToolbar positions={referenceSurface.controlPoints} onChange={onControlPointsChange} />
 
       {unreadableLinkState !== null && (
         <SceneMessage>This link could not be read, so you are seeing the default design. It may be incomplete.</SceneMessage>

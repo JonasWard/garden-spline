@@ -1,30 +1,19 @@
 'use client';
 
-import { useR3FStore } from '@/store/r3f-store';
-import { Html, Line } from '@react-three/drei';
-import { ThreeEvent, useFrame } from '@react-three/fiber';
+import { Line } from '@react-three/drei';
+import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Camera, Mesh, Object3D } from 'three';
-import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
-import { NumericInput } from '../ui/shared/NumericInput';
-import { evaluateParameterAt, infiniteLineIntersection } from '@/lib/components/logic/geometry/line3d';
+import { type Camera, type Group, OrthographicCamera, PerspectiveCamera, type Ray, Vector3 } from 'three';
 
-type ConstraintAxis = 'x' | 'y' | 'z';
+import { infiniteLineIntersection } from '@/lib/components/logic/geometry/line3d';
+import { type ConstraintAxis, useR3FStore } from '@/store/r3f-store';
 
-type ConstraintGuide = { world0: Vector3; axisWorld: Vector3 };
-
-type DragState = {
-  pointerId: number;
-  world0: Vector3;
-  axisWorld: Vector3;
-  captureTarget: HTMLElement;
-};
-
-const CONSTRAINT_LINE_HALF = 400;
-const AXIS_INPUT_OFFSET_X = 30;
-const AXIS_INPUT_HEIGHT_PX = 30;
-const DEFAULT_SCREEN_RADIUS_PX = 5;
-const SPHERE_GEOMETRY_RADIUS = 1;
+const HANDLE_RADIUS_PX = 5;
+const SELECTED_RADIUS_PX = 8;
+/** A finger needs a 44 px target; a mouse should not grab a point it is only near. */
+const TOUCH_RADIUS_PX = 22;
+const MOUSE_RADIUS_PX = 10;
+const GUIDE_LINE_HALF_LENGTH = 400;
 
 const AXIS: Record<ConstraintAxis, Vector3> = {
   x: new Vector3(1, 0, 0),
@@ -32,269 +21,204 @@ const AXIS: Record<ConstraintAxis, Vector3> = {
   z: new Vector3(0, 0, 1)
 };
 
-const TMP = {
-  screen: new Vector3(),
-  mesh: new Vector3(),
-  cam: new Vector3(),
-  hit: new Vector3()
+const TMP = { point: new Vector3(), camera: new Vector3() };
+
+type Drag = {
+  pointerId: number;
+  index: number;
+  axis: ConstraintAxis;
+  startPositions: Vector3[];
+  startWorld: Vector3;
+  axisWorld: Vector3;
+  /** Where along the axis the pointer grabbed, so the point does not jump to the finger. */
+  grabbedAt: number;
 };
 
-const GUIDE_LINE_PROPS = {
-  color: '#f3d5a3',
-  lineWidth: 1,
-  dashed: false as const,
-  depthTest: false,
-  renderOrder: 10,
-  opacity: 0.5,
-  transparent: true
-};
-
-function axisWorldInParent(parent: Object3D, axis: ConstraintAxis): Vector3 {
-  return AXIS[axis].clone().transformDirection(parent.matrixWorld).normalize();
-}
-
-function constraintLineLocal(parent: Object3D, world0: Vector3, axisWorld: Vector3): [number, number, number][] {
-  parent.updateWorldMatrix(true, true);
-  const inv = new Matrix4().copy(parent.matrixWorld).invert();
-  const o = world0.clone().applyMatrix4(inv);
-  const u = axisWorld.clone().transformDirection(inv).normalize();
-  const a = o.clone().addScaledVector(u, -CONSTRAINT_LINE_HALF);
-  const b = o.clone().addScaledVector(u, CONSTRAINT_LINE_HALF);
-  return [
-    [a.x, a.y, a.z],
-    [b.x, b.y, b.z]
-  ];
-}
-
-function axisInputScreenPosition(el: Object3D, camera: Camera, size: { width: number; height: number }): number[] {
-  TMP.screen.setFromMatrixPosition(el.matrixWorld).project(camera);
-  const hw = size.width / 2;
-  const hh = size.height / 2;
-  return [TMP.screen.x * hw + hw + AXIS_INPUT_OFFSET_X, -TMP.screen.y * hh + hh - AXIS_INPUT_HEIGHT_PX / 2];
-}
-
-function screenSpaceSphereScale(
-  mesh: Mesh,
-  camera: Camera,
-  size: { width: number; height: number },
-  screenRadiusPx: number
-): number {
-  mesh.getWorldPosition(TMP.mesh);
-  camera.getWorldPosition(TMP.cam);
-  const dist = TMP.mesh.distanceTo(TMP.cam);
+/** World size of one screen pixel at `point`. */
+const worldPerPixel = (point: Vector3, camera: Camera, viewportHeight: number): number => {
   if (camera instanceof PerspectiveCamera) {
-    const vFov = (camera.fov * Math.PI) / 180;
-    return (screenRadiusPx * 2 * dist * Math.tan(vFov / 2)) / (size.height * SPHERE_GEOMETRY_RADIUS);
+    const distance = point.distanceTo(camera.getWorldPosition(TMP.camera));
+    return (2 * distance * Math.tan((camera.fov * Math.PI) / 360)) / viewportHeight;
   }
-  if (camera instanceof OrthographicCamera) {
-    return (screenRadiusPx * (camera.top - camera.bottom)) / camera.zoom / (size.height * SPHERE_GEOMETRY_RADIUS);
-  }
-  return SPHERE_GEOMETRY_RADIUS;
-}
+  if (camera instanceof OrthographicCamera) return (camera.top - camera.bottom) / camera.zoom / viewportHeight;
+  return 1;
+};
 
-function releaseCapture(target: HTMLElement | undefined, pointerId: number) {
-  try {
-    target?.releasePointerCapture?.(pointerId);
-  } catch {
-    //
-  }
-}
-
-const ConstraintGuideLine: React.FC<{ points: [number, number, number][] }> = ({ points }) => (
-  <Line points={points} {...GUIDE_LINE_PROPS} />
-);
-
-const ControlPoint: React.FC<{
-  position: Vector3;
-  onChange: (position: Vector3) => void;
-  screenRadiusPx: number;
-}> = ({ position, onChange, screenRadiusPx }) => {
-  const meshRef = useRef<Mesh>(null);
-  const axisInputRef = useRef<HTMLInputElement>(null);
-  const skipCommitOnBlur = useRef(false);
-  const drag = useRef<DragState | null>(null);
-
-  const constraint = useR3FStore((s) => s.controlPointConstraint);
-  const setEnableOrbitConrol = useR3FStore((s) => s.setEnableOrbitConrol);
-
-  const [guide, setGuide] = useState<ConstraintGuide | null>(null);
-  const [dragLocal, setDragLocal] = useState<Vector3 | null>(null);
-  const [inputFocused, setInputFocused] = useState(false);
-
-  const interacting = guide !== null || inputFocused;
-  const display = dragLocal ?? position;
-
-  useEffect(() => {
-    setEnableOrbitConrol(!interacting);
-  }, [interacting, setEnableOrbitConrol]);
-
-  const commitAxis = useCallback(
-    (value: number) => {
-      const next = position.clone();
-      next[constraint] = value;
-      onChange(next);
-    },
-    [constraint, onChange, position]
-  );
-
-  const finishDrag = useCallback(
-    (pointerId: number, commit: boolean) => {
-      const d = drag.current;
-      if (!d || d.pointerId !== pointerId) return;
-      releaseCapture(d.captureTarget, pointerId);
-      drag.current = null;
-      setGuide(null);
-      setDragLocal((prev) => {
-        if (commit && prev) onChange(prev);
-        return null;
-      });
-    },
-    [onChange]
-  );
-
-  const onPointerDown = useCallback(
-    (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      const mesh = meshRef.current;
-      const parent = mesh?.parent;
-      if (!mesh || !parent) return;
-
-      parent.updateWorldMatrix(true, true);
-      const world0 = mesh.getWorldPosition(new Vector3());
-      const axisWorld = axisWorldInParent(parent, constraint);
-      const captureTarget = e.target as HTMLElement;
-
-      drag.current = { pointerId: e.pointerId, world0, axisWorld, captureTarget };
-      setGuide({ world0: world0.clone(), axisWorld: axisWorld.clone() });
-      setDragLocal(null);
-      captureTarget.setPointerCapture?.(e.pointerId);
-    },
-    [constraint]
-  );
-
-  const onPointerMove = useCallback((e: ThreeEvent<PointerEvent>) => {
-    const d = drag.current;
-    if (!d || e.pointerId !== d.pointerId || (e.buttons & 1) === 0) return;
-    e.stopPropagation();
-
-    const parent = meshRef.current?.parent;
-    if (!parent) return;
-
-    if (dragPositionOnAxis(d, e.ray, parent, TMP.hit)) setDragLocal(TMP.hit.clone());
-  }, []);
-
-  const onPointerUp = useCallback(
-    (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      finishDrag(e.pointerId, true);
-    },
-    [finishDrag]
-  );
-
-  const onPointerCancel = useCallback(
-    (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      finishDrag(e.pointerId, false);
-    },
-    [finishDrag]
-  );
-
-  useEffect(() => {
-    if (!guide) return;
-    const onEscape = (ev: globalThis.KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
-      const pid = drag.current?.pointerId;
-      if (pid !== undefined) finishDrag(pid, false);
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [guide, finishDrag]);
+const Handle: React.FC<{ index: number; position: Vector3; selected: boolean }> = ({ index, position, selected }) => {
+  const ref = useRef<Group>(null);
 
   useFrame(({ camera, size }) => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    mesh.updateWorldMatrix(true, false);
-    mesh.scale.setScalar(screenSpaceSphereScale(mesh, camera, size, screenRadiusPx));
+    ref.current?.scale.setScalar(worldPerPixel(ref.current.getWorldPosition(TMP.point), camera, size.height));
   });
 
-  const linePoints =
-    interacting && meshRef.current?.parent
-      ? guide
-        ? constraintLineLocal(meshRef.current.parent, guide.world0, guide.axisWorld)
-        : constraintLineLocal(
-            meshRef.current.parent,
-            meshRef.current.getWorldPosition(TMP.mesh),
-            axisWorldInParent(meshRef.current.parent, constraint)
-          )
-      : null;
-
   return (
-    <>
-      {linePoints && <ConstraintGuideLine points={linePoints} />}
-      <mesh
-        ref={meshRef}
-        position={display}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-      >
-        <sphereGeometry args={[SPHERE_GEOMETRY_RADIUS, 20, 20]} />
-        <meshStandardMaterial color="#fbf0df" metalness={0.15} roughness={0.55} />
-        <Html
-          transform={false}
-          calculatePosition={axisInputScreenPosition}
-          style={{ pointerEvents: 'auto' }}
-          zIndexRange={[100, 0]}
-          occlude={false}
-        >
-          <NumericInput
-            inputRef={axisInputRef}
-            value={display[constraint]}
-            onChange={commitAxis}
-            step={0.001}
-            onFocus={() => setInputFocused(true)}
-            onBlur={() => {
-              setInputFocused(false);
-              if (skipCommitOnBlur.current) {
-                skipCommitOnBlur.current = false;
-                return false;
-              }
-            }}
-          />
-        </Html>
+    <group ref={ref} position={position}>
+      <mesh>
+        <sphereGeometry args={[selected ? SELECTED_RADIUS_PX : HANDLE_RADIUS_PX, 20, 20]} />
+        <meshStandardMaterial color={selected ? '#ff8a3d' : '#fbf0df'} metalness={0.15} roughness={0.55} />
       </mesh>
-    </>
+      <mesh visible={false} userData={{ controlPoint: index }}>
+        <sphereGeometry args={[TOUCH_RADIUS_PX, 12, 12]} />
+      </mesh>
+    </group>
   );
 };
 
-function dragPositionOnAxis(
-  drag: DragState,
-  ray: { origin: Vector3; direction: Vector3 },
-  parent: Object3D,
-  out: Vector3
-): boolean {
-  const axis = { origin: drag.world0, direction: drag.axisWorld };
-  const hit = infiniteLineIntersection(axis, { origin: ray.origin, direction: ray.direction });
-  if (!hit) return false;
-  out.copy(evaluateParameterAt(axis, hit[0]));
-  parent.worldToLocal(out);
-  return true;
-}
+/** The point whose centre is nearest to the pointer: touch areas of neighbouring points overlap. */
+const pickPoint = (e: ThreeEvent<PointerEvent>): { index: number; world: Vector3 } | null => {
+  const reach = e.nativeEvent.pointerType === 'mouse' ? MOUSE_RADIUS_PX : TOUCH_RADIUS_PX;
+  let nearest: { index: number; world: Vector3 } | null = null;
+  let nearestPx = reach;
+  for (const { object } of e.intersections) {
+    const index: unknown = object.userData.controlPoint;
+    if (typeof index !== 'number') continue;
+    const world = object.getWorldPosition(new Vector3());
+    const px = e.ray.distanceToPoint(world) / object.getWorldScale(TMP.point).x;
+    if (px > nearestPx) continue;
+    nearest = { index, world };
+    nearestPx = px;
+  }
+  return nearest;
+};
+
+const positionOnAxis = (origin: Vector3, direction: Vector3, ray: Ray): number | null =>
+  infiniteLineIntersection({ origin, direction }, ray)?.[0] ?? null;
 
 export const ControlPoints: React.FC<{
   positions: Vector3[];
   onChange: (positions: Vector3[]) => void;
-  screenRadiusPx?: number;
-}> = ({ positions, onChange, screenRadiusPx = DEFAULT_SCREEN_RADIUS_PX }) => (
-  <group>
-    {positions.map((pos, i) => (
-      <ControlPoint
-        key={i}
-        position={pos}
-        onChange={(p) => onChange(positions.map((v, j) => (j === i ? p.clone() : v.clone())))}
-        screenRadiusPx={screenRadiusPx}
-      />
-    ))}
-  </group>
-);
+  /** Report every step of a drag; when false only the final position is reported. */
+  live?: boolean;
+}> = ({ positions, onChange, live = true }) => {
+  const groupRef = useRef<Group>(null);
+  const drag = useRef<Drag | null>(null);
+  const frame = useRef(0);
+  const latest = useRef({ positions, onChange, live });
+  latest.current = { positions, onChange, live };
+
+  const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
+  const axis = useR3FStore((s) => s.controlPointConstraint);
+  const selected = useR3FStore((s) => s.selectedControlPoint);
+  const setSelected = useR3FStore((s) => s.setSelectedControlPoint);
+  const setEnableOrbitConrol = useR3FStore((s) => s.setEnableOrbitConrol);
+
+  const [dragging, setDragging] = useState(false);
+  const [preview, setPreview] = useState<Vector3[] | null>(null);
+  const previewRef = useRef<Vector3[] | null>(null);
+  const shown = preview ?? positions;
+
+  const finishDrag = useCallback(
+    (keep: boolean) => {
+      const d = drag.current;
+      if (!d) return;
+      drag.current = null;
+      cancelAnimationFrame(frame.current);
+      if (keep) {
+        if (previewRef.current) latest.current.onChange(previewRef.current);
+      } else if (latest.current.live && previewRef.current) {
+        latest.current.onChange(d.startPositions);
+      }
+      previewRef.current = null;
+      setPreview(null);
+      setDragging(false);
+      setEnableOrbitConrol(true);
+    },
+    [setEnableOrbitConrol]
+  );
+
+  const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (drag.current || e.button !== 0 || !groupRef.current) return;
+    const picked = pickPoint(e);
+    if (!picked) return;
+    e.stopPropagation();
+
+    const axisWorld = AXIS[axis].clone().transformDirection(groupRef.current.matrixWorld);
+    drag.current = {
+      pointerId: e.pointerId,
+      index: picked.index,
+      axis,
+      startPositions: positions,
+      startWorld: picked.world,
+      axisWorld,
+      grabbedAt: positionOnAxis(picked.world, axisWorld, e.ray) ?? 0
+    };
+    // Directly as well as through the store: orbiting must be off before this same event reaches it.
+    if (controls) controls.enabled = false;
+    setEnableOrbitConrol(false);
+    setSelected(picked.index);
+    setDragging(true);
+    (e.target as Element).setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.pointerId) return;
+    e.stopPropagation();
+    const at = positionOnAxis(d.startWorld, d.axisWorld, e.ray);
+    if (at === null) return;
+
+    const next = d.startPositions.map((p) => p.clone());
+    next[d.index]![d.axis] += at - d.grabbedAt;
+    previewRef.current = next;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      setPreview(next);
+      if (latest.current.live) latest.current.onChange(next);
+    });
+  };
+
+  /** On window: a cancelled touch is not reported by the scene, and the pointer may end anywhere. */
+  useEffect(() => {
+    if (!dragging) return;
+    const ends = (keep: boolean) => (e: PointerEvent) => {
+      if (e.pointerId === drag.current?.pointerId) finishDrag(keep);
+    };
+    const onUp = ends(true);
+    const onCancel = ends(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') finishDrag(false);
+    };
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [dragging, finishDrag]);
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      setEnableOrbitConrol(true);
+    },
+    [setEnableOrbitConrol]
+  );
+
+  const selectedPosition = selected === null ? undefined : shown[selected];
+
+  return (
+    <group
+      ref={groupRef}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerMissed={() => setSelected(null)}
+    >
+      {selectedPosition && (
+        <Line
+          points={[-1, 1].map((side) => selectedPosition.clone().addScaledVector(AXIS[axis], side * GUIDE_LINE_HALF_LENGTH))}
+          color="#f3d5a3"
+          lineWidth={1}
+          depthTest={false}
+          renderOrder={10}
+          opacity={0.5}
+          transparent
+        />
+      )}
+      {shown.map((position, index) => (
+        <Handle key={index} index={index} position={position} selected={index === selected} />
+      ))}
+    </group>
+  );
+};

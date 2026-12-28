@@ -19,6 +19,7 @@ import { SceneEnvironment } from './geometry/SceneEnvironment';
 import { SceneSky } from './geometry/SceneSky';
 import { OrbitControls } from '@react-three/drei';
 import { buildAxisBeamBufferGeometry } from '@/lib/components/logic/beam/renderer';
+import { estimateBeamSections, MAX_LIVE_BEAM_SECTIONS } from '@/lib/components/logic/beam/estimate-beam-size';
 import { computeConfiguratorBoundaryBox } from '@/lib/components/logic/view/configurator-boundary-bounds';
 import { geometryGroundLayoutFromBox } from '@/lib/components/logic/view/geometry-ground';
 import { CONFIGURATOR_WORLD_MATRIX } from '@/lib/components/logic/view/fit-camera-to-box';
@@ -134,7 +135,11 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
           <DividedFaceEdgesRender referenceSurface={referenceSurface} />
         )}
         {!isPdfExporting && showControlPoints && (
-          <ControlPoints positions={referenceSurface.controlPoints} onChange={onControlPointsChange} />
+          <ControlPoints
+            positions={referenceSurface.controlPoints}
+            onChange={onControlPointsChange}
+            live={estimateBeamSections(axisType, referenceSurface, beam) <= MAX_LIVE_BEAM_SECTIONS}
+          />
         )}
       </group>
     </Canvas>
