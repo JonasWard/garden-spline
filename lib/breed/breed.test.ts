@@ -1,0 +1,82 @@
+import { describe, expect, test } from 'bun:test';
+
+import { cross, fromCode, MAT_LENGTH, mutate, type Random, randomShell, type Shell, toCode } from './genes';
+import { groundHeight, LATH_SPACING, raise } from './mat';
+
+/** Repeatable random numbers. */
+const seeded = (seed: number): Random => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
+
+const working = (count: number, seed: number): Shell[] => {
+  const random = seeded(seed);
+  const shells: Shell[] = [];
+  for (let tries = 0; shells.length < count && tries < count * 8; tries++) {
+    const shell = randomShell(random);
+    if (raise(shell).works) shells.push(shell);
+  }
+  return shells;
+};
+
+describe('genes', () => {
+  const random = seeded(1);
+  const shells = Array.from({ length: 200 }, () => randomShell(random));
+
+  test('a shell survives being written into a link', () => {
+    for (const shell of shells) {
+      expect(fromCode(toCode(shell))).toEqual(shell);
+      expect(toCode(shell).length).toBeLessThan(100);
+    }
+  });
+
+  test('damaged links are refused', () => {
+    const code = toCode(shells[0]!);
+    for (const bad of [null, '', 'A', code.slice(1), `${code}A`, `z${code.slice(1)}`, `${code.slice(0, -1)}!`]) expect(fromCode(bad)).toBeNull();
+  });
+
+  test('relatives are valid, and wilder ones differ more', () => {
+    const difference = (wild: number) =>
+      shells.reduce((sum, shell) => {
+        const relative = mutate(shell, wild, random);
+        expect(fromCode(toCode(relative))).toEqual(relative);
+        return sum + shell.mats[0]!.reduce((d, gene, i) => d + Math.abs(gene - relative.mats[0]![i]!), 0);
+      }, 0);
+    expect(difference(0.3)).toBeLessThan(difference(0.8));
+    expect(difference(0.8)).toBeLessThan(difference(1.5));
+  });
+
+  test('a child takes every gene from one of its parents, and some from both', () => {
+    const [a, b] = [0, 63].map((value) => ({ garden: 0, mats: [new Array<number>(MAT_LENGTH).fill(value)] })) as [Shell, Shell];
+    let mixed = 0;
+    for (let n = 0; n < 50; n++) {
+      const child = cross(a, b, random).mats[0]!;
+      expect(child.every((gene) => gene === 0 || gene === 63)).toBe(true);
+      if (new Set(child).size === 2) mixed++;
+    }
+    expect(mixed).toBeGreaterThan(40);
+  });
+});
+
+describe('mats', () => {
+  const shells = working(6, 7);
+
+  test('enough random shells can be bent', () => expect(shells.length).toBe(6));
+
+  test('the same link raises exactly the same shell', () => {
+    for (const shell of shells.slice(0, 3)) expect(raise(fromCode(toCode(shell))!).position).toEqual(raise(shell).position);
+  });
+
+  test('laths keep their length and nothing sinks into the ground', () => {
+    for (const shell of shells) {
+      const mats = raise(shell);
+      const { position: P, laths } = mats;
+      expect(mats.lengthError).toBeLessThan(0.04);
+      for (let k = 0; k < P.length; k += 3) expect(P[k + 2]! - groundHeight(shell.garden, P[k]!, P[k + 1]!)).toBeGreaterThan(-0.05);
+      const total = laths.length / 2;
+      expect(total * LATH_SPACING).toBeGreaterThan(40);
+    }
+  });
+});
