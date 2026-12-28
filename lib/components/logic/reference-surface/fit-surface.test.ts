@@ -49,6 +49,27 @@ test('doubling the divisions keeps size and shape', () => {
   }
 });
 
+test('a 10 m high box shape is not cut off by more divisions', () => {
+  const base = { n: 5, m: 5, dX: 4, dY: 4 };
+  const controlPoints = getDefaultControlPoints(base);
+  controlPoints.forEach((p, k) => {
+    const [i, j] = [k % 6, Math.floor(k / 6)];
+    if (i > 0 && i < 5 && j > 0 && j < 5) p.setZ(10);
+  });
+  const half = controlPoints.map((p) => p.clone().setZ(p.z / 2));
+  const deviation = (points: Vector3[]) => {
+    const before = { ...base, controlPoints: points };
+    const after = onDivisions(before, 7, 7);
+    let max = 0;
+    for (let s = 0; s <= 1; s += 0.05) {
+      for (let t = 0; t <= 1; t += 0.05) max = Math.max(max, at(after, s, t).distanceTo(at(before, s, t)));
+    }
+    return max;
+  };
+  // Without any limit, twice the height gives twice the (small) change.
+  expect(deviation(controlPoints)).toBeLessThan(deviation(half) * 2 + 0.02);
+});
+
 test('any other number of divisions keeps the footprint and the corners', () => {
   const before = sculpted(5, 4);
   for (const [n, m] of [[4, 4], [7, 3], [1, 1], [12, 11]] as const) {

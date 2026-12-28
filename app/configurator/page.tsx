@@ -190,16 +190,18 @@ function ConfiguratorPageContent() {
   const onShapeChange = useCallback(
     (next: ShapeType) => {
       const { n, m, dX, dY } = referenceSurfaceBase;
+      const switched = next.type !== shape.type;
+      const moves = switched ? savedMoves[next.type] : currentMoves;
+      // Returning to a shape also returns to its divisions, so its moves come back exactly.
+      const wanted = moves?.base ?? { n, m };
       const min = getMinimumDivisions(next);
-      const [columns, rows] = [Math.max(n, min.n), Math.max(m, min.m)];
+      const [columns, rows] = [Math.max(wanted.n, min.n), Math.max(wanted.m, min.m)];
       const base = { n: columns, m: rows, dX: (n * dX) / columns, dY: (m * dY) / rows };
 
-      const switched = next.type !== shape.type;
       if (switched) {
         setSavedMoves((saved) => ({ ...saved, [shape.type]: currentMoves }));
         useR3FStore.getState().setSelectedControlPoint(null);
       }
-      const moves = switched ? savedMoves[next.type] : currentMoves;
       applySurface(base, moves ?? { base, deltas: emptyControlPointDeltas(base) });
       setShape(next);
     },

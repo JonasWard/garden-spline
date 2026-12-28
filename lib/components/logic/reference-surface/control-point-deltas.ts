@@ -6,7 +6,8 @@ import { getShapeControlPoints } from './shapes';
 import type { ShapeType } from '../../types/shape';
 import type { ReferenceSurfaceBase } from '../../types/reference-surface';
 
-export const CONTROL_POINT_DELTA_MAX = 10;
+/** Leaves room above any sensible move: fitted control points lie further out than the surface. */
+export const CONTROL_POINT_DELTA_MAX = 20;
 export const CONTROL_POINT_DELTA_PRECISION = 0.01;
 
 const DELTA_EPS = CONTROL_POINT_DELTA_PRECISION * 0.5;

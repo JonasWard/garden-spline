@@ -60,14 +60,18 @@ const BEAM_DIM_PRECISION = 0.001;
 const CONTROL_POINT_COUNT_MAX = (NM_MAX + 1) * (NM_MAX + 1);
 const CONTROL_POINT_COUNT_MIN = (NM_MIN + 1) * (NM_MIN + 1);
 
-const controlPointDeltaPointer = meta(
-  object(
-    'controlPointDelta',
-    fixed('x', -CONTROL_POINT_DELTA_MAX, CONTROL_POINT_DELTA_MAX, CONTROL_POINT_DELTA_PRECISION),
-    fixed('y', -CONTROL_POINT_DELTA_MAX, CONTROL_POINT_DELTA_MAX, CONTROL_POINT_DELTA_PRECISION),
-    fixed('z', -CONTROL_POINT_DELTA_MAX, CONTROL_POINT_DELTA_MAX, CONTROL_POINT_DELTA_PRECISION)
-  )
-);
+const controlPointDeltaPointer = (max: number) =>
+  meta(
+    object(
+      'controlPointDelta',
+      fixed('x', -max, max, CONTROL_POINT_DELTA_PRECISION),
+      fixed('y', -max, max, CONTROL_POINT_DELTA_PRECISION),
+      fixed('z', -max, max, CONTROL_POINT_DELTA_PRECISION)
+    )
+  );
+
+/** Largest move versions 2 to 4 could store. */
+const OLD_DELTA_MAX = 10;
 
 const axisTypeField = union('axisType', enumeration('type', AXIS_PATTERN_TYPES), {
   tri: [fixed('globalSize', AXIS_SIZE_MIN, AXIS_SIZE_MAX, AXIS_SIZE_PRECISION)],
@@ -115,7 +119,7 @@ const viewSettingsField = object(
 
 /** Layout of versions 2 and 3 (spacing instead of overall size). Only for reading; never change it. */
 const VERSION_3_SCHEMA = schema(
-  controlPointDeltaPointer,
+  controlPointDeltaPointer(OLD_DELTA_MAX),
   int('version', 0, 255),
   axisTypeField,
   object(
@@ -153,7 +157,7 @@ const openingField = fixed('opening', SHAPE_OPENING_MIN_MAX.min, SHAPE_OPENING_M
 
 /** Layout of version 4 (no starting shape). Only for reading; never change it. */
 const VERSION_4_SCHEMA = schema(
-  controlPointDeltaPointer,
+  controlPointDeltaPointer(OLD_DELTA_MAX),
   int('version', 0, 255),
   axisTypeField,
   patternFitField,
@@ -164,7 +168,7 @@ const VERSION_4_SCHEMA = schema(
 );
 
 export const CONFIGURATOR_DENSE_SCHEMA = schema(
-  controlPointDeltaPointer,
+  controlPointDeltaPointer(CONTROL_POINT_DELTA_MAX),
   int('version', 0, 255),
   axisTypeField,
   patternFitField,
