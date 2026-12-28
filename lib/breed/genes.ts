@@ -1,0 +1,131 @@
+/**
+ * A shell is one garden and one to three mats. Every mat is a row of numbers from 0 to 63, so changing, crossing and
+ * sharing shells works on plain rows, whatever a number stands for. {@link readMat} gives them their meaning.
+ */
+export type Shell = { garden: number; mats: number[][] };
+
+export const GARDENS = ['Flat', 'Slope', 'Hollow'] as const;
+
+const FEET = 8;
+/** Position of each gene in the row; eight feet of two numbers each follow. */
+const GENES = [
+  'feet', 'size', 'lobes', 'sharpness', 'length', 'turn', 'grain', 'push', 'twist', 'trunk', 'opening', 'openingX', 'openingY', 'x', 'y'
+] as const;
+type Gene = (typeof GENES)[number];
+export const MAT_LENGTH = GENES.length + FEET * 2;
+/** Turning past the end arrives at the start again. */
+const AROUND: Gene[] = ['turn', 'grain'];
+
+export type Foot = { push: number; lift: number };
+
+export type MatPlan = {
+  /** Outline: `feet` lobes around the centre, stretched along one axis. */
+  size: number;
+  lobes: number;
+  sharpness: number;
+  length: number;
+  turn: number;
+  /** Direction of the laths. */
+  grain: number;
+  twist: number;
+  x: number;
+  y: number;
+  opening: { x: number; y: number; radius: number } | null;
+  /** Middle on the ground and the tips up, like an open flower. */
+  trunk: boolean;
+  /** `null` where a tip hangs free. */
+  feet: (Foot | null)[];
+};
+
+export type Random = () => number;
+
+export const readMat = (row: number[], mats: number): MatPlan => {
+  const part = (gene: Gene) => row[GENES.indexOf(gene)]! / 63;
+  const between = (gene: Gene, low: number, high: number) => low + part(gene) * (high - low);
+  const trunk = part('trunk') > 0.8;
+  const size = between('size', 4.6, 7.2) / Math.sqrt(1 + (mats - 1) * 0.45);
+  const count = 3 + Math.round(part('feet') * (trunk ? 3 : FEET - 3));
+  const push = between('push', 0.1, trunk ? 0.28 : 0.38);
+  const feet = Array.from({ length: count }, (_, f): Foot | null => {
+    const [how, height] = [row[GENES.length + 2 * f]! / 63, row[GENES.length + 2 * f + 1]! / 63];
+    if (trunk) return { push: push * (0.7 + how * 0.5), lift: size * (0.32 + height * 0.14) };
+    if (how < 0.1 && f > 1) return null;
+    return { push: push * (0.6 + how * 0.7), lift: height > 0.75 ? (height - 0.7) * 8 : 0 };
+  });
+  const spread = mats > 1 ? size * 0.95 : 0;
+  return {
+    size,
+    lobes: between('lobes', 0.05, 0.6),
+    sharpness: between('sharpness', 0.6, 2.6),
+    length: between('length', 0.75, 1.35),
+    turn: part('turn') * 2 * Math.PI,
+    grain: (part('grain') * Math.PI) / 2,
+    twist: between('twist', -1, 1) * Math.abs(between('twist', -1, 1)) * (trunk ? 0.3 : 0.9),
+    x: between('x', -spread, spread),
+    y: between('y', -spread, spread),
+    opening:
+      part('opening') > 0.7 && !trunk
+        ? {
+            x: between('openingX', -0.35, 0.35) * size,
+            y: between('openingY', -0.35, 0.35) * size,
+            radius: size * (part('opening') - 0.6) * 0.6
+          }
+        : null,
+    trunk,
+    feet
+  };
+};
+
+const pick = (random: Random, count: number) => Math.min(Math.floor(random() * count), count - 1);
+
+export const randomShell = (random: Random, garden = pick(random, GARDENS.length)): Shell => {
+  const count = [1, 1, 1, 2, 3][pick(random, 5)]!;
+  return { garden, mats: Array.from({ length: count }, () => Array.from({ length: MAT_LENGTH }, () => pick(random, 64))) };
+};
+
+/** A relative: `wild` from 0 (nearly the same) to about 1.5. */
+export const mutate = ({ garden, mats }: Shell, wild: number, random: Random): Shell => {
+  const next = mats.map((row) =>
+    row.map((value, i) => {
+      if (random() > 0.25 + wild * 0.4) return value;
+      const moved = Math.round(value + (random() + random() - 1) * 40 * wild);
+      return AROUND.includes(GENES[i]!) ? (moved + 128) % 64 : Math.max(0, Math.min(63, moved));
+    })
+  );
+  if (random() < wild * 0.2) {
+    if (next.length < 3 && random() < 0.6) {
+      const sister = [...next[pick(random, next.length)]!];
+      for (const gene of ['x', 'y', 'turn'] as const) sister[GENES.indexOf(gene)] = pick(random, 64);
+      next.push(sister);
+    } else if (next.length > 1) next.pop();
+  }
+  return { garden, mats: next };
+};
+
+/** A child of two shells: runs of genes from one or the other, so whole features are passed on. */
+export const cross = (a: Shell, b: Shell, random: Random): Shell => {
+  const count = (random() < 0.5 ? a : b).mats.length;
+  return {
+    garden: a.garden,
+    mats: Array.from({ length: count }, (_, m) => {
+      const parents = [a, b].map(({ mats }) => mats[m % mats.length]!);
+      let from = pick(random, 2);
+      return parents[0]!.map((_, i) => {
+        if (random() < 0.2) from = 1 - from;
+        return parents[from]![i]!;
+      });
+    })
+  };
+};
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+export const toCode = ({ garden, mats }: Shell): string => [garden, ...mats.flat()].map((v) => LETTERS[v]).join('');
+
+export const fromCode = (code: string | null): Shell | null => {
+  if (!code) return null;
+  const [garden, ...genes] = [...code].map((letter) => LETTERS.indexOf(letter));
+  const count = genes.length / MAT_LENGTH;
+  if (genes.includes(-1) || !GARDENS[garden!] || ![1, 2, 3].includes(count)) return null;
+  return { garden: garden!, mats: Array.from({ length: count }, (_, m) => genes.slice(m * MAT_LENGTH, (m + 1) * MAT_LENGTH)) };
+};
