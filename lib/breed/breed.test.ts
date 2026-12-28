@@ -69,6 +69,16 @@ describe('mats', () => {
     for (const shell of shells.slice(0, 3)) expect(raise(fromCode(toCode(shell))!).position).toEqual(raise(shell).position);
   });
 
+  test('mats in a group lie on each other without passing through', () => {
+    const random = seeded(3);
+    const groups = Array.from({ length: 40 }, () => randomShell(random)).filter((shell) => shell.mats.length > 1);
+    const raised = groups.map(raise);
+    const apart = raised.filter((mats) => mats.crossings === 0);
+    expect(groups.length).toBeGreaterThan(8);
+    expect(apart.length / groups.length).toBeGreaterThan(0.7);
+    for (const mats of raised) if (mats.works) expect(mats.crossings).toBe(0);
+  });
+
   test('laths keep their length and nothing sinks into the ground', () => {
     for (const shell of shells) {
       const mats = raise(shell);

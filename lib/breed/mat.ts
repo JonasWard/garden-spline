@@ -1,4 +1,4 @@
-import { type MatPlan, readMat, type Shell } from './genes';
+import { footPlace, isInside, type MatPlan, readShell, type Shell } from './genes';
 
 /** Distance between laths (m). */
 export const LATH_SPACING = 0.5;
@@ -13,6 +13,7 @@ export const TIGHT_BEND = 0.7;
 const FASTEST_PUSH = 0.045;
 const DAMPING = 0.93;
 const ROUNDS = 10;
+/** Distance kept between two mats, about two layers of laths (m). */
 const GAP = 0.12;
 
 /** Height of the ground for each garden. */
@@ -22,9 +23,18 @@ export const groundHeight = (garden: number, x: number, y: number): number => {
   return 0;
 };
 
-const outlineRadius = (plan: MatPlan, angle: number): number => {
-  const lobe = Math.abs(Math.cos((plan.feet.length * (angle - plan.turn)) / 2));
-  return plan.size * (1 - plan.lobes + plan.lobes * lobe ** plan.sharpness);
+/** Whether the line from `a` to `b` passes through triangle `p`, `q`, `r` (offsets into `P`). */
+const passesThrough = (P: Float64Array, a: number, b: number, p: number, q: number, r: number): boolean => {
+  /** Six times the volume of a tetrahedron; its sign tells on which side the last corner lies. */
+  const side = (i: number, j: number, k: number, l: number): number => {
+    const [ux, uy, uz] = [P[j]! - P[i]!, P[j + 1]! - P[i + 1]!, P[j + 2]! - P[i + 2]!];
+    const [vx, vy, vz] = [P[k]! - P[i]!, P[k + 1]! - P[i + 1]!, P[k + 2]! - P[i + 2]!];
+    const [wx, wy, wz] = [P[l]! - P[i]!, P[l + 1]! - P[i + 1]!, P[l + 2]! - P[i + 2]!];
+    return ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx);
+  };
+  if (side(p, q, r, a) * side(p, q, r, b) >= 0) return false;
+  const [one, two, three] = [side(a, b, p, q), side(a, b, q, r), side(a, b, r, p)];
+  return (one > 0 && two > 0 && three > 0) || (one < 0 && two < 0 && three < 0);
 };
 
 /**
@@ -37,12 +47,16 @@ export class Mats {
   readonly position: Float64Array;
   /** Pairs of crossings joined by a piece of lath. */
   readonly laths: number[] = [];
+  /** 0 for laths underneath and 1 for those crossing on top, one per piece. */
+  readonly layer: number[] = [];
   readonly normal: Float32Array;
   /** Stretch at the lath surface in percent, at every crossing. */
   readonly bend: Float32Array;
   /** Crossings held on a pole or on the ground. */
   readonly feet: number[] = [];
   readonly matOf: number[] = [];
+  /** Corners of the squares between laths, for telling where one mat meets another. */
+  private readonly squares: [number, number, number, number][] = [];
   steps = 0;
 
   private readonly bends: number[] = [];
@@ -56,7 +70,7 @@ export class Mats {
   constructor(shell: Shell) {
     this.garden = shell.garden;
     const start: number[] = [];
-    shell.mats.forEach((row, m) => this.layOut(readMat(row, shell.mats.length), m, start));
+    readShell(shell).forEach((plan, m) => this.layOut(plan, m, start));
     this.position = Float64Array.from(start);
     this.velocity = new Float64Array(start.length);
     this.before = new Float64Array(start.length);
@@ -76,8 +90,7 @@ export class Mats {
     for (let j = -reach; j <= reach; j++) {
       for (let i = -reach; i <= reach; i++) {
         const [x, y] = [(i * cos - j * sin) * h, (i * sin + j * cos) * h];
-        const [u, v] = [x / plan.length, y * plan.length];
-        if (Math.hypot(u, v) > outlineRadius(plan, Math.atan2(v, u))) continue;
+        if (!isInside(plan, x, y)) continue;
         if (plan.opening && Math.hypot(x - plan.opening.x, y - plan.opening.y) < plan.opening.radius) continue;
         if (plan.trunk && Math.hypot(x, y) < 0.55) continue;
         index.set(`${i},${j}`, first + flat.length);
@@ -91,9 +104,12 @@ export class Mats {
       const around = [at(i + 1, j), at(i - 1, j), at(i, j + 1), at(i, j - 1)] as const;
       this.neighbours.push(around);
       this.matOf.push(mat);
-      for (const [next, previous] of [[around[0], around[1]], [around[2], around[3]]] as const) {
+      const corner = at(i + 1, j + 1);
+      if (around[0] !== undefined && around[2] !== undefined && corner !== undefined) this.squares.push([k, around[0], corner, around[2]]);
+      for (const [layer, next, previous] of [[0, around[0], around[1]], [1, around[2], around[3]]] as const) {
         if (next === undefined) continue;
         this.laths.push(k, next);
+        this.layer.push(layer);
         if (previous !== undefined) this.bends.push(previous, k, next);
       }
       // A slight dome, so that every mat knows which way is up; later mats start on top.
@@ -109,8 +125,7 @@ export class Mats {
     };
     plan.feet.forEach((foot, f) => {
       if (!foot) return;
-      const angle = plan.turn + (f * 2 * Math.PI) / plan.feet.length;
-      const [tx, ty] = [Math.cos(angle) * plan.size * plan.length, (Math.sin(angle) * plan.size) / plan.length];
+      const [tx, ty] = footPlace(plan, f);
       const nearest = flat
         .map(([x, y], n) => [Math.hypot(x - tx, y - ty), n] as const)
         .sort((a, b) => a[0] - b[0])
@@ -132,6 +147,60 @@ export class Mats {
     }
   }
 
+  /** Later mats lie on top of earlier ones: crossings that come too close, or are already below, are moved apart. */
+  private separate() {
+    const { position: P, normal, free, matOf } = this;
+    if (matOf[matOf.length - 1] === 0) return;
+    if (this.steps % 4 === 0) this.measure();
+    const size = LATH_SPACING;
+    const cell = (k: number, dx = 0, dy = 0) =>
+      (Math.floor(P[3 * k]! / size) + dx + 512) * 1024 + Math.floor(P[3 * k + 1]! / size) + dy + 512;
+    const cells = new Map<number, number[]>();
+    for (let k = 0; k < free.length; k++) {
+      const c = cell(k);
+      const list = cells.get(c);
+      if (list) list.push(k);
+      else cells.set(c, [k]);
+    }
+    for (let a = 0; a < free.length; a++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const b of cells.get(cell(a, dx, dy)) ?? []) {
+            if (matOf[b]! >= matOf[a]!) continue;
+            const x = P[3 * a]! - P[3 * b]!;
+            const y = P[3 * a + 1]! - P[3 * b + 1]!;
+            const z = P[3 * a + 2]! - P[3 * b + 2]!;
+            const up = normal[3 * b + 2]! < 0 ? -1 : 1;
+            const above = up * (x * normal[3 * b]! + y * normal[3 * b + 1]! + z * normal[3 * b + 2]!);
+            const aside = x * x + y * y + z * z - above * above;
+            if (above > GAP || above < -1 || aside > 0.5 * size * size) continue;
+            const share = free[a]! + free[b]!;
+            if (share === 0) continue;
+            const move = (Math.min(GAP - above, 0.1) / share) * up;
+            for (let c = 0; c < 3; c++) {
+              P[3 * a + c]! += move * normal[3 * b + c]! * free[a]!;
+              P[3 * b + c]! -= move * normal[3 * b + c]! * free[b]!;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** How many pieces of lath of one mat pass through a square of another. */
+  get crossings(): number {
+    const { position: P, laths, squares, matOf } = this;
+    let count = 0;
+    for (let n = 0; n < laths.length; n += 2) {
+      const [a, b] = [3 * laths[n]!, 3 * laths[n + 1]!];
+      for (const [p, q, r, s] of squares) {
+        if (matOf[p] === matOf[laths[n]!] || Math.hypot(P[a]! - P[3 * p]!, P[a + 1]! - P[3 * p + 1]!) > 3 * LATH_SPACING) continue;
+        if (passesThrough(P, a, b, 3 * p, 3 * q, 3 * r) || passesThrough(P, a, b, 3 * p, 3 * r, 3 * s)) count++;
+      }
+    }
+    return count;
+  }
+
   step() {
     const { position: P, velocity: V, before: Q, free, laths, bends } = this;
     Q.set(P);
@@ -145,6 +214,7 @@ export class Mats {
         P[q] = Q[q]! + Math.max(-FASTEST_PUSH, Math.min(FASTEST_PUSH, target[c]! - Q[q]!));
       }
     }
+    this.separate();
     for (let round = 0; round < ROUNDS; round++) {
       for (let n = 0; n < bends.length; n += 3) {
         const a = bends[n]!;
@@ -247,9 +317,9 @@ export class Mats {
     return errors.sort((a, b) => a - b)[Math.floor(errors.length * 0.98)] ?? 0;
   }
 
-  /** Raised, at rest, tall enough to stand under, and without stretching any laths. */
+  /** Raised, at rest, tall enough to stand under, with no lath stretched and no mat passing through another. */
   get works(): boolean {
-    return this.lengthError < 0.04 && this.speed < 0.012 && this.height > 1.7;
+    return this.lengthError < 0.04 && this.speed < 0.012 && this.height > 1.7 && this.crossings === 0;
   }
 }
 

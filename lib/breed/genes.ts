@@ -9,7 +9,8 @@ export const GARDENS = ['Flat', 'Slope', 'Hollow'] as const;
 const FEET = 8;
 /** Position of each gene in the row; eight feet of two numbers each follow. */
 const GENES = [
-  'feet', 'size', 'lobes', 'sharpness', 'length', 'turn', 'grain', 'push', 'twist', 'trunk', 'opening', 'openingX', 'openingY', 'x', 'y'
+  'feet', 'size', 'lobes', 'sharpness', 'length', 'turn', 'grain', 'push', 'twist', 'trunk', 'opening', 'openingX', 'openingY',
+  'direction', 'distance'
 ] as const;
 type Gene = (typeof GENES)[number];
 export const MAT_LENGTH = GENES.length + FEET * 2;
@@ -39,7 +40,7 @@ export type MatPlan = {
 
 export type Random = () => number;
 
-export const readMat = (row: number[], mats: number): MatPlan => {
+const readMat = (row: number[], mats: number): MatPlan => {
   const part = (gene: Gene) => row[GENES.indexOf(gene)]! / 63;
   const between = (gene: Gene, low: number, high: number) => low + part(gene) * (high - low);
   const trunk = part('trunk') > 0.8;
@@ -50,9 +51,8 @@ export const readMat = (row: number[], mats: number): MatPlan => {
     const [how, height] = [row[GENES.length + 2 * f]! / 63, row[GENES.length + 2 * f + 1]! / 63];
     if (trunk) return { push: push * (0.7 + how * 0.5), lift: size * (0.32 + height * 0.14) };
     if (how < 0.1 && f > 1) return null;
-    return { push: push * (0.6 + how * 0.7), lift: height > 0.75 ? (height - 0.7) * 8 : 0 };
+    return { push: push * (0.6 + how * 0.7), lift: height > 0.75 && mats === 1 ? (height - 0.7) * 8 : 0 };
   });
-  const spread = mats > 1 ? size * 0.95 : 0;
   return {
     size,
     lobes: between('lobes', 0.05, 0.6),
@@ -61,8 +61,8 @@ export const readMat = (row: number[], mats: number): MatPlan => {
     turn: part('turn') * 2 * Math.PI,
     grain: (part('grain') * Math.PI) / 2,
     twist: between('twist', -1, 1) * Math.abs(between('twist', -1, 1)) * (trunk ? 0.3 : 0.9),
-    x: between('x', -spread, spread),
-    y: between('y', -spread, spread),
+    x: Math.cos(part('direction') * 2 * Math.PI) * size * between('distance', 1, 1.5),
+    y: Math.sin(part('direction') * 2 * Math.PI) * size * between('distance', 1, 1.5),
     opening:
       part('opening') > 0.7 && !trunk
         ? {
@@ -74,6 +74,42 @@ export const readMat = (row: number[], mats: number): MatPlan => {
     trunk,
     feet
   };
+};
+
+/** Radius of a mat's outline in one direction, before stretching. */
+export const outlineRadius = (plan: MatPlan, angle: number): number => {
+  const lobe = Math.abs(Math.cos((plan.feet.length * (angle - plan.turn)) / 2));
+  return plan.size * (1 - plan.lobes + plan.lobes * lobe ** plan.sharpness);
+};
+
+export const isInside = (plan: MatPlan, x: number, y: number, margin = 0): boolean => {
+  const [u, v] = [x / plan.length, y * plan.length];
+  return Math.hypot(u, v) <= outlineRadius(plan, Math.atan2(v, u)) + margin;
+};
+
+/** Where foot number `f` is on the flat mat, from its centre. */
+export const footPlace = (plan: MatPlan, f: number): [number, number] => {
+  const angle = plan.turn + (f * 2 * Math.PI) / plan.feet.length;
+  return [Math.cos(angle) * plan.size * plan.length, (Math.sin(angle) * plan.size) / plan.length];
+};
+
+/**
+ * The mats of a shell, lying like leaves: the first in the middle, later ones beside it and partly on top. A tip that
+ * lies over an earlier mat is not held but rests on it, since a foot there would have to go through.
+ */
+export const readShell = ({ mats }: Shell): MatPlan[] => {
+  const plans = mats.map((row) => readMat(row, mats.length));
+  const [first, second, third] = plans;
+  [first!.x, first!.y] = [0, 0];
+  if (third && third.x * second!.x + third.y * second!.y > 0) [third.x, third.y] = [-third.x, -third.y];
+  plans.forEach((plan, m) => {
+    plan.feet = plan.feet.map((foot, f) => {
+      const [x, y] = footPlace(plan, f);
+      const covers = (other: MatPlan) => isInside(other, plan.x + x * 0.8 - other.x, plan.y + y * 0.8 - other.y, 0.3);
+      return plans.slice(0, m).some(covers) ? null : foot;
+    });
+  });
+  return plans;
 };
 
 const pick = (random: Random, count: number) => Math.min(Math.floor(random() * count), count - 1);
@@ -95,7 +131,7 @@ export const mutate = ({ garden, mats }: Shell, wild: number, random: Random): S
   if (random() < wild * 0.2) {
     if (next.length < 3 && random() < 0.6) {
       const sister = [...next[pick(random, next.length)]!];
-      for (const gene of ['x', 'y', 'turn'] as const) sister[GENES.indexOf(gene)] = pick(random, 64);
+      for (const gene of ['direction', 'distance', 'turn'] as const) sister[GENES.indexOf(gene)] = pick(random, 64);
       next.push(sister);
     } else if (next.length > 1) next.pop();
   }
