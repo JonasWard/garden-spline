@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 
-import type { ReferenceSurfaceBase } from '../../types/reference-surface';
+import type { ReferenceSurface, ReferenceSurfaceBase } from '../../types/reference-surface';
+import { createReferenceSurfaceSampler } from './sample-surface';
 
 /** Control points of the spline through `targets`: ends stay, and `(P₋₁ + 4P + P₊₁) / 6` equals each target between. */
 const fitLine = (targets: Vector3[]): Vector3[] => {
@@ -27,4 +28,16 @@ export const fitControlPoints = ({ n, m }: Pick<ReferenceSurfaceBase, 'n' | 'm'>
   const rows = Array.from({ length: m + 1 }, (_, j) => fitLine(targets.slice(j * columns, (j + 1) * columns)));
   const fitted = Array.from({ length: columns }, (_, i) => fitLine(rows.map((row) => row[i]!)));
   return targets.map((_, k) => fitted[k % columns]![Math.floor(k / columns)]!);
+};
+
+/** Positions on the surface at the places of another grid, row by row. */
+export const resample = (surface: ReferenceSurface, { n, m }: Pick<ReferenceSurfaceBase, 'n' | 'm'>): Vector3[] => {
+  const sampler = createReferenceSurfaceSampler(surface);
+  const normal = new Vector3();
+  return Array.from({ length: (n + 1) * (m + 1) }, (_, k) => {
+    const position = new Vector3();
+    const [i, j] = [k % (n + 1), Math.floor(k / (n + 1))];
+    sampler({ u: (i / n) * surface.n, v: (j / m) * surface.m }, position, normal);
+    return position;
+  });
 };

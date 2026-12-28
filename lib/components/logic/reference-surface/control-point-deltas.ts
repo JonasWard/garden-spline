@@ -1,8 +1,7 @@
 import { Vector3 } from 'three';
 
 import { getDefaultControlPoints } from './base-compute';
-import { fitControlPoints } from './fit-surface';
-import { createReferenceSurfaceSampler } from './sample-surface';
+import { fitControlPoints, resample } from './fit-surface';
 import type { ReferenceSurfaceBase } from '../../types/reference-surface';
 
 /** Leaves room above any sensible move: fitted control points lie further out than the surface. */
@@ -64,13 +63,5 @@ export const refitControlPointDeltas = (
   deltas: ControlPointDeltas
 ): ControlPointDeltas => {
   const moves = deltas.map((d) => (d ? new Vector3(d.x, d.y, d.z) : new Vector3()));
-  const sampler = createReferenceSurfaceSampler({ ...from, controlPoints: moves });
-  const normal = new Vector3();
-  const targets = Array.from({ length: (to.n + 1) * (to.m + 1) }, (_, k) => {
-    const move = new Vector3();
-    const [i, j] = [k % (to.n + 1), Math.floor(k / (to.n + 1))];
-    sampler({ u: (i / to.n) * from.n, v: (j / to.m) * from.m }, move, normal);
-    return move;
-  });
-  return fitControlPoints(to, targets).map(toControlPointDelta);
+  return fitControlPoints(to, resample({ ...from, controlPoints: moves }, to)).map(toControlPointDelta);
 };
