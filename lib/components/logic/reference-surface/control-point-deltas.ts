@@ -18,18 +18,6 @@ export const controlPointCount = ({ n, m }: ReferenceSurfaceBase) => (n + 1) * (
 export const emptyControlPointDeltas = (base: ReferenceSurfaceBase): ControlPointDeltas =>
   Array.from({ length: controlPointCount(base) }, () => null);
 
-/** Carries moved points over to a new layout, matched by column and row. */
-export const resizeControlPointDeltas = (
-  from: ReferenceSurfaceBase,
-  to: ReferenceSurfaceBase,
-  deltas: ControlPointDeltas
-): ControlPointDeltas =>
-  Array.from({ length: controlPointCount(to) }, (_, index) => {
-    const i = index % (to.n + 1);
-    const j = Math.floor(index / (to.n + 1));
-    return i > from.n || j > from.m ? null : (deltas[j * (from.n + 1) + i] ?? null);
-  });
-
 const roundDelta = (v: number) =>
   Math.round(v / CONTROL_POINT_DELTA_PRECISION) * CONTROL_POINT_DELTA_PRECISION;
 

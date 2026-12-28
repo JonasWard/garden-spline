@@ -10,9 +10,9 @@ import { Vector3 } from 'three';
 import { isBeamDesignTooLarge } from '@/lib/components/logic/beam/estimate-beam-size';
 import {
   absoluteToControlPointDeltas,
-  resizeControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
+import { changeDivisions } from '@/lib/components/logic/reference-surface/fit-surface';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
 import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
 import { ViewSettingsUI } from '@/components/ui/configurator/ViewSettings';
@@ -147,12 +147,17 @@ function ConfiguratorPageContent() {
   );
 
   const onReferenceSurfaceBaseChange = useCallback(
-    (referenceSurface: ReferenceSurfaceBase) => {
-      setReferenceSurfaceBase(referenceSurface);
+    (next: ReferenceSurfaceBase) => {
+      if (next.n === referenceSurface.n && next.m === referenceSurface.m) {
+        setReferenceSurfaceBase(next);
+        return;
+      }
+      const { base, deltas } = changeDivisions(referenceSurface, next);
       useR3FStore.getState().setSelectedControlPoint(null);
-      setControlPointDeltas((deltas) => resizeControlPointDeltas(referenceSurfaceBase, referenceSurface, deltas));
+      setReferenceSurfaceBase(base);
+      setControlPointDeltas(deltas);
     },
-    [referenceSurfaceBase]
+    [referenceSurface]
   );
 
   return (
