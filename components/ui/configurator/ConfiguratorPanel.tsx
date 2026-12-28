@@ -117,10 +117,8 @@ export const ConfiguratorPanel: React.FC<{
         <div className="configurator-panel">
           {compact ? null : (
             <p className="configurator-panel-intro">
-              Define your own grid shell by defining the geometry through the amount of control points you'ld like to
-              have and their default spacing. Refine the precise position of each of the control vertices. Next define
-              the grid you would like. Finally define the dimensions of the beams. A series of helper views are defined
-              in the view settings.
+              Set the size of your grid shell and choose a lath pattern. Then show the control points and move them to
+              shape it.
             </p>
           )}
           {compact ? (
