@@ -13,6 +13,7 @@ export const TIGHT_BEND = 0.7;
 const FASTEST_PUSH = 0.045;
 const DAMPING = 0.93;
 const ROUNDS = 10;
+const TRUE_UP_ROUNDS = 400;
 /** Distance kept between two mats, about two layers of laths (m). */
 const GAP = 0.12;
 
@@ -75,6 +76,10 @@ export class Mats {
   readonly matOf: number[] = [];
   /** Column and row of every crossing on its own mat, two numbers each. */
   readonly lattice: number[] = [];
+  /** Place of every crossing on the flat mat (m), along its laths; a tower is unrolled. Two numbers each. */
+  readonly flat: number[] = [];
+  /** Width of the unrolled mat of a tower, where its left and right edges meet (m). */
+  seam: number | null = null;
   /** How many laths there are around every crossing, from {@link OPENEST} to 1 (dense). */
   readonly density: number[] = [];
   /** Share of the bend limit from which laths of each mat are doubled. */
@@ -143,6 +148,7 @@ export class Mats {
       this.neighbours.push(around);
       this.matOf.push(mat);
       this.lattice.push(i, j);
+      this.flat.push(i * h, j * h);
       this.density.push(lathDensity(plan, x, y));
       const corner = at(i + 1, j + 1);
       if (around[0] !== undefined && around[2] !== undefined && corner !== undefined) this.squares.push([k, around[0], corner, around[2]]);
@@ -193,6 +199,7 @@ export class Mats {
     /** Width of one diamond; two rows are as high as it is wide while the laths cross at right angles. */
     const width = LATH_SPACING * Math.SQRT2;
     const radius = (around * width) / (2 * Math.PI);
+    this.seam = around * width;
     const places: { s: number; j: number; angle: number; t: number }[] = [];
     const index = new Map<number, number>();
     const key = (s: number, j: number) => j * 1000 + ((s + 4 * around) % (2 * around));
@@ -217,6 +224,7 @@ export class Mats {
       const opposite = at(s, j + 2);
       this.neighbours.push([next[0], previous[0], next[1], previous[1]]);
       this.matOf.push(0);
+      this.flat.push((s * width) / 2, (j * width) / 2);
       this.lattice.push(modulo((s + j) / 2), modulo((s - j) / 2));
       const wave = plan.rhythm.strength * 0.45 * Math.cos(t * Math.PI * plan.rhythm.waves);
       this.density.push(
@@ -382,6 +390,33 @@ export class Mats {
       this.speed = Math.max(this.speed, Math.abs(V[q]!));
     }
     this.steps++;
+    if (this.steps === STEPS) this.trueUp();
+  }
+
+  /**
+   * Gives every lath its exact length, letting the feet slide the last centimetres. Without this, laths next to a foot
+   * stay stretched by a few percent and a cutting list would not fit the shell.
+   */
+  private trueUp() {
+    const { position: P, laths } = this;
+    for (let round = 0; round < TRUE_UP_ROUNDS; round++) {
+      for (let n = 0; n < laths.length; n += 2) {
+        const p = 3 * laths[n]!;
+        const q = 3 * laths[n + 1]!;
+        const x = P[q]! - P[p]!;
+        const y = P[q + 1]! - P[p + 1]!;
+        const z = P[q + 2]! - P[p + 2]!;
+        const length = Math.sqrt(x * x + y * y + z * z) || 1e-6;
+        const move = (length - LATH_SPACING) / length / 2;
+        P[p]! += x * move;
+        P[p + 1]! += y * move;
+        P[p + 2]! += z * move;
+        P[q]! -= x * move;
+        P[q + 1]! -= y * move;
+        P[q + 2]! -= z * move;
+      }
+      for (let k = 0; k < P.length; k += 3) P[k + 2] = Math.max(P[k + 2]!, groundHeight(this.garden, P[k]!, P[k + 1]!));
+    }
   }
 
   /** Updates normals and bending for drawing. */

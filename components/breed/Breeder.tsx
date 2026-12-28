@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { byLength, type CuttingPlan, planCutting } from '@/lib/breed/cutting';
+import { toPdf, toSvg } from '@/lib/breed/drawing';
 import { GardenScene } from '@/lib/breed/garden-scene';
 import { cross, fromCode, GARDENS, mutate, randomShell, type Shell, toCode } from '@/lib/breed/genes';
-import { Mats, settled, STEPS } from '@/lib/breed/mat';
+import { Mats, settled, STEPS, TIGHT_BEND } from '@/lib/breed/mat';
 import type { RaiseRequest, RaiseResult } from '@/lib/breed/raise.worker';
 
 import './breeder.css';
@@ -53,6 +55,7 @@ export const Breeder: React.FC = () => {
   const [wild, setWild] = useState(0.8);
   const [showBends, setShowBends] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [drawings, setDrawings] = useState<{ plan: CuttingPlan; picture: string; tight: number } | null>(null);
 
   /** Everything the animation loop needs; it runs outside React. */
   const live = useRef({
@@ -100,6 +103,7 @@ export const Breeder: React.FC = () => {
       if (!mats) for (let n = 0; n < STEPS * 0.75; n++) state.mats!.step();
       Object.assign(state, viewOf(state.mats!));
       if (remember) window.history.pushState(null, '', `?shell=${code}`);
+      setDrawings(null);
       setCurrent({ code, garden: shell.garden, tower: shell.tower });
       breed();
     },
@@ -236,14 +240,35 @@ export const Breeder: React.FC = () => {
     });
   };
 
+  /** The first shell of a visit is not in the address bar, so the address is put together here. */
+  const address = () => `${window.location.origin}${window.location.pathname}?shell=${current?.code ?? ''}`;
+
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(address());
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Copy this address:', window.location.href);
+      window.prompt('Copy this address:', address());
     }
+  };
+
+  const showDrawings = () => {
+    const { mats } = live.current;
+    if (!mats || drawings) return setDrawings(null);
+    while (mats.steps < STEPS) mats.step();
+    mats.measure();
+    live.current.dirty = true;
+    const plan = planCutting(mats);
+    const tight = mats.bend.filter((bend) => bend > TIGHT_BEND * 1.5).length / mats.bend.length;
+    setDrawings({ plan, tight, picture: `data:image/svg+xml,${encodeURIComponent(toSvg(plan))}` });
+  };
+  const save = (content: Blob, name: string) => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(content);
+    link.download = name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   };
 
   const changeGarden = (garden: number) => {
@@ -291,6 +316,27 @@ export const Breeder: React.FC = () => {
             </button>
           ))}
         </div>
+        {drawings && (
+          <section className="breeder-drawings" aria-label="Drawings">
+            <img src={drawings.picture} alt="The flat mat with every lath in place" />
+            <p>
+              {drawings.plan.laths.length} laths, {drawings.plan.laths.reduce((sum, { length }) => sum + length, 0).toFixed(0)} m in all,
+              the longest {byLength(drawings.plan.laths)[0]?.length.toFixed(2)} m. {drawings.plan.bolts} bolts.
+              {drawings.tight > 0.02 && ` About ${Math.round(drawings.tight * 100)}% of it bends so tightly that laths would probably break.`}
+            </p>
+            <div>
+              <button type="button" className="is-main" onClick={async () => save(await toPdf(drawings.plan, address()), 'timber-shell.pdf')}>
+                Save PDF
+              </button>
+              <button type="button" onClick={() => save(new Blob([toSvg(drawings.plan)], { type: 'image/svg+xml' }), 'timber-shell.svg')}>
+                Save SVG
+              </button>
+              <button type="button" onClick={() => setDrawings(null)}>
+                Close
+              </button>
+            </div>
+          </section>
+        )}
       </div>
 
       <div className="breeder-bar">
@@ -321,6 +367,9 @@ export const Breeder: React.FC = () => {
           }}
         >
           Tight bends
+        </button>
+        <button type="button" aria-pressed={drawings !== null} onClick={showDrawings}>
+          Drawings
         </button>
         <button type="button" onClick={copy}>
           {copied ? 'Copied' : 'Copy link'}
