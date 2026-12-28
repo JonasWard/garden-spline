@@ -73,7 +73,8 @@ export const downloadConfiguratorPdf = async (input: ConfiguratorPdfInput): Prom
   const gap = 4;
   const colW = (pageW - margin * 2 - gap * 2) / 3;
   const imgH = (colW * CAPTURE_SIZE.height) / CAPTURE_SIZE.width;
-  const rowTop = y;
+  /** Below the QR code and its caption, which are taller than a short address. */
+  const rowTop = Math.max(y, qrDataUrl ? margin + qrSize + 6 : 0);
 
   for (let i = 0; i < viewsSpec.length; i++) {
     const { id, title, dims } = viewsSpec[i]!;
