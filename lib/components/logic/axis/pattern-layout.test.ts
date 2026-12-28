@@ -69,6 +69,13 @@ describe('fitted patterns', () => {
     }
   });
 
+  test('the second count stays within what a link can store', () => {
+    const narrow = { n: 1, m: 10, dX: 2, dY: 2 };
+    const { along, stretch } = getFittedRepeats({ ...DEFAULT_AXIS_BASES.quad, fit: { across: 30, along: null } }, narrow)!;
+    expect(along).toBe(200);
+    expect(stretch).toBeCloseTo(1.5, 6);
+  });
+
   test('the second count keeps cells regular, unless it is set by hand', () => {
     const square = { n: 5, m: 5, dX: 1.5, dY: 1.5 };
     for (const defaults of Object.values(DEFAULT_AXIS_BASES)) {

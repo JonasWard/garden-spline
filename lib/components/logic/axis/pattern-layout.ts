@@ -1,6 +1,6 @@
 import { Vector2 } from 'three';
 
-import type { AxisRay, AxisType } from '../../types/axis';
+import { type AxisRay, type AxisType, PATTERN_FIT_MIN_MAX } from '../../types/axis';
 import type { ReferenceSurfaceBase } from '../../types/reference-surface';
 import { getDepth, getWidth } from '../reference-surface/base-compute';
 import { getBaseAxisRays } from './base-compute';
@@ -38,7 +38,9 @@ export const getFittedRepeats = (axis: AxisType, surface: ReferenceSurfaceBase):
   if (!axis.fit) return null;
   const { across } = axis.fit;
   const regularDepth = (getWidth(surface) / across) * REPEAT_HEIGHT[axis.type];
-  const along = axis.fit.along ?? Math.max(1, Math.round(getDepth(surface) / regularDepth));
+  // Limited to what a link can store; very long surfaces then get stretched cells.
+  const { min, max } = PATTERN_FIT_MIN_MAX;
+  const along = Math.max(min, Math.min(max, axis.fit.along ?? Math.round(getDepth(surface) / regularDepth)));
   return { across, along, stretch: getDepth(surface) / along / regularDepth };
 };
 
