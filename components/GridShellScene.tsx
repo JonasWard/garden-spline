@@ -25,6 +25,7 @@ import { geometryGroundLayoutFromBox } from '@/lib/components/logic/view/geometr
 import { CONFIGURATOR_WORLD_MATRIX } from '@/lib/components/logic/view/fit-camera-to-box';
 import { ViewSettings } from './ui/configurator/ViewSettings';
 import type { ConfiguratorState } from '@/components/ui/state-string/densing-state';
+import { useMediaQuery } from '@/components/ui/shared/use-media-query';
 import { useR3FStore } from '@/store/r3f-store';
 
 export type GridShellSceneProps = {
@@ -60,6 +61,8 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
 }) => {
   const enableOrbitConrol = useR3FStore((s) => s.enableOrbitConrol);
   const showControlPoints = useR3FStore((s) => s.showControlPoints);
+  /** Phones and tablets have less graphics memory. */
+  const shadowResolution = useMediaQuery('(pointer: coarse)') ? 1024 : 2048;
   const orbitControlsRef = useRef<OrbitControlsImpl>(null);
 
   const beamGeometry = useMemo(
@@ -75,7 +78,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
   const groundLayout = useMemo(() => geometryGroundLayoutFromBox(boundaryBox), [boundaryBox]);
 
   return (
-    <Canvas camera={{ position: [2.5, 2, 2.5], fov: 45 }} shadows>
+    <Canvas camera={{ position: [2.5, 2, 2.5], fov: 45 }} shadows frameloop="demand">
       {isPdfExporting ? <color attach="background" args={['#ffffff']} /> : null}
       {!isPdfExporting && <fog attach="fog" args={['#c8dce8', 100, 200]} />}
       {!isPdfExporting && <SceneSky />}
@@ -105,7 +108,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
           position={[6, 10, 4]}
           intensity={1.35}
           castShadow
-          shadow-mapSize={[2048, 2048]}
+          shadow-mapSize={[shadowResolution, shadowResolution]}
           shadow-camera-left={-60}
           shadow-camera-right={60}
           shadow-camera-top={60}
@@ -117,6 +120,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
         />
         <SceneEnvironment
           layout={groundLayout}
+          shadowResolution={shadowResolution}
           showBottomPlane={viewSettings.showBottomPlane}
           showGround={!isPdfExporting}
           showHuman={!isPdfExporting}

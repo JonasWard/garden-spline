@@ -155,7 +155,7 @@ function ConfiguratorPageContent() {
   );
 
   return (
-    <div className="w-full h-screen relative overflow-hidden">
+    <div className="w-full h-dvh relative overflow-hidden">
       {/* Shell overlay uses world XZ origin as pattern center — matches centered makeControlGrid footprint. */}
       <GridShellScene
         referenceSurface={referenceSurface}
@@ -221,7 +221,7 @@ function ConfiguratorPageContent() {
 
 export default function SimpleGridShellPage() {
   return (
-    <Suspense fallback={<div className="w-full h-screen bg-[#1a1a1a]" />}>
+    <Suspense fallback={<div className="w-full h-dvh bg-[#1a1a1a]" />}>
       <ConfiguratorPageContent />
     </Suspense>
   );

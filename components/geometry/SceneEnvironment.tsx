@@ -13,6 +13,7 @@ const GROUND_COLOR = '#b8aea3';
 
 export type SceneEnvironmentProps = {
   layout: GeometryGroundLayout;
+  shadowResolution?: number;
   /** When false, ground is still drawn at {@link BOTTOM_PLANE_HIDDEN_OPACITY}. */
   showBottomPlane?: boolean;
   /** When false, ground and shadows are omitted entirely (e.g. PDF export). */
@@ -58,6 +59,7 @@ const SimpleHuman: FC<{ zBottom: number }> = ({ zBottom }) => (
  */
 export const SceneEnvironment: FC<SceneEnvironmentProps> = ({
   layout,
+  shadowResolution = 2048,
   showBottomPlane = true,
   showGround = true,
   showHuman = true
@@ -70,15 +72,10 @@ export const SceneEnvironment: FC<SceneEnvironmentProps> = ({
       {showGround && (
         <>
           {showBottomPlane && (
-            <ContactShadows
-              position={[0, 0, zBottom + 0.02]}
-              opacity={0.45}
-              scale={40}
-              blur={2.5}
-              far={14}
-              resolution={2048}
-              color="#6e6660"
-            />
+            /* Built for Y-up scenes; turned to lie on the ground of this Z-up group. */
+            <group position={[0, 0, zBottom + 0.02]} rotation={[Math.PI / 2, 0, 0]}>
+              <ContactShadows opacity={0.45} scale={40} blur={2.5} far={14} resolution={shadowResolution} color="#6e6660" />
+            </group>
           )}
           <mesh position={[0, 0, zBottom]} receiveShadow>
             <planeGeometry args={[GROUND_PLANE_SIZE, GROUND_PLANE_SIZE]} />
