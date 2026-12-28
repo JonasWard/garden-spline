@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 import { GridShellScene } from '@/components/GridShellScene';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
@@ -46,7 +46,6 @@ const applyConfiguratorState = (
 };
 
 function ConfiguratorPageContent() {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [initialState] = useState(createDefaultConfiguratorState);
@@ -62,8 +61,9 @@ function ConfiguratorPageContent() {
   const [pdfExportKey, setPdfExportKey] = useState(0);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
 
-  const controlPoints = useMemo(
-    () => resolveControlPoints(referenceSurfaceBase, controlPointDeltas),
+  /** One object per actual change: every piece of scene geometry is rebuilt when its identity changes. */
+  const referenceSurface = useMemo(
+    () => ({ ...referenceSurfaceBase, controlPoints: resolveControlPoints(referenceSurfaceBase, controlPointDeltas) }),
     [referenceSurfaceBase, controlPointDeltas]
   );
 
@@ -105,11 +105,13 @@ function ConfiguratorPageContent() {
     if (!urlHydrated || !encodedState || encodedState === unreadableLinkState) return;
     setUnreadableLinkState(null);
     const id = window.setTimeout(() => {
-      if (searchParams.get('state') === encodedState) return;
-      router.replace(`${pathname}?state=${encodeURIComponent(encodedState)}`, { scroll: false });
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('state') === encodedState) return;
+      url.searchParams.set('state', encodedState);
+      window.history.replaceState(null, '', url);
     }, URL_SYNC_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
-  }, [urlHydrated, encodedState, unreadableLinkState, pathname, router, searchParams]);
+  }, [urlHydrated, encodedState, unreadableLinkState]);
 
   useEffect(() => {
     if (!urlHydrated || !encodedState) return;
@@ -145,7 +147,7 @@ function ConfiguratorPageContent() {
     <div className="w-full h-screen relative overflow-hidden">
       {/* Shell overlay uses world XZ origin as pattern center — matches centered makeControlGrid footprint. */}
       <GridShellScene
-        referenceSurface={{ ...referenceSurfaceBase, controlPoints }}
+        referenceSurface={referenceSurface}
         axisType={axisType}
         beam={beam}
         viewSettings={viewSettings}
