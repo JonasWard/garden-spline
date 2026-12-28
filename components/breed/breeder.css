@@ -1,0 +1,144 @@
+.breeder {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  height: 100dvh;
+  background: #26301f;
+  color: #f7f3e3;
+  overflow: hidden;
+}
+
+.breeder-view {
+  position: relative;
+  min-height: 0;
+}
+
+.breeder-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.breeder button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid #5d6b4d;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.breeder button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.breeder button[aria-pressed='true'] {
+  border-color: #f0c98c;
+  color: #f0c98c;
+}
+
+.breeder .is-main {
+  background: #f0c98c;
+  border-color: #f0c98c;
+  color: #26301f;
+  font-weight: 700;
+}
+
+.breeder-gardens {
+  position: absolute;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: calc(0.75rem + env(safe-area-inset-left));
+  display: flex;
+  gap: 0.25rem;
+}
+
+.breeder-gardens button {
+  background: rgb(38 48 31 / 0.8);
+}
+
+.breeder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.breeder-bar label {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.breeder-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  accent-color: #f0c98c;
+}
+
+.breeder-relatives {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.breeder .breeder-relatives button {
+  aspect-ratio: 5 / 4;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #3a4730;
+}
+
+.breeder-relatives img,
+.breeder-favourites img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.breeder-relatives button:hover img {
+  filter: brightness(1.12);
+}
+
+.breeder-favourites {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+  overflow-x: auto;
+}
+
+.breeder-favourites > div {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.breeder .breeder-favourites > div > button:first-child {
+  width: 4.5rem;
+  height: 3.5rem;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+
+.breeder-favourites button:disabled {
+  opacity: 0.35;
+}
+
+@media (max-width: 760px) {
+  .breeder-relatives {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .breeder-bar button {
+    padding: 0 0.7rem;
+  }
+}

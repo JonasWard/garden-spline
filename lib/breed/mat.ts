@@ -323,6 +323,15 @@ export class Mats {
   }
 }
 
+/** A finished shell from the positions of an earlier simulation. */
+export const settled = (shell: Shell, position: Float64Array): Mats => {
+  const mats = new Mats(shell);
+  mats.position.set(position);
+  mats.steps = STEPS;
+  mats.measure();
+  return mats;
+};
+
 /** The finished shell. */
 export const raise = (shell: Shell): Mats => {
   const mats = new Mats(shell);

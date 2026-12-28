@@ -109,6 +109,8 @@ export const readShell = ({ mats }: Shell): MatPlan[] => {
       return plans.slice(0, m).some(covers) ? null : foot;
     });
   });
+  const [x, y] = [plans.reduce((sum, p) => sum + p.x, 0) / plans.length, plans.reduce((sum, p) => sum + p.y, 0) / plans.length];
+  for (const plan of plans) [plan.x, plan.y] = [plan.x - x, plan.y - y];
   return plans;
 };
 

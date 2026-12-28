@@ -1,0 +1,352 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { GardenScene } from '@/lib/breed/garden-scene';
+import { cross, fromCode, GARDENS, mutate, randomShell, type Shell, toCode } from '@/lib/breed/genes';
+import { Mats, settled, STEPS } from '@/lib/breed/mat';
+import type { RaiseRequest, RaiseResult } from '@/lib/breed/raise.worker';
+
+import './breeder.css';
+
+const RELATIVES = 8;
+const PICTURE = { width: 300, height: 240 };
+const FAVOURITES_KEY = 'breed-favourites';
+/** Three leaves on a slope: what a first visit starts with. */
+const FIRST = 'BWMkXfr2D_IYEToBwFgGb3KU6gb2MDlgSKb9K9EfAKOtT4SLtOh7Xv7QRa5YFpbu-Sw-8_nQVNT1jqjccFpFeqXu7X2gtD';
+
+type Favourite = { code: string; picture: string };
+type Relative = { shell: Shell; mats: Mats; picture: string };
+type Job = { slot: number; tries: number };
+
+/** Tries for one place before a shell that only nearly works is shown. */
+const MAX_TRIES = 12;
+
+const readFavourites = (): Favourite[] => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FAVOURITES_KEY) ?? '[]');
+    return Array.isArray(saved) ? (saved as Favourite[]).filter((f) => fromCode(f?.code) && f.picture?.startsWith('data:image/')) : [];
+  } catch {
+    return [];
+  }
+};
+
+const pictureDistance = (mats: Mats): number => {
+  let far = 0;
+  for (let k = 0; k < mats.position.length; k += 3) far = Math.max(far, Math.hypot(mats.position[k]!, mats.position[k + 1]!));
+  return far * 1.75 + 2;
+};
+
+export const Breeder: React.FC = () => {
+  const viewRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [relatives, setRelatives] = useState<(Relative | null)[]>(() => Array.from({ length: RELATIVES }, () => null));
+  const [favourites, setFavourites] = useState<Favourite[]>([]);
+  const [current, setCurrent] = useState<{ code: string; garden: number } | null>(null);
+  const [wild, setWild] = useState(0.8);
+  const [showBends, setShowBends] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  /** Everything the animation loop needs; it runs outside React. */
+  const live = useRef({
+    parent: null as Shell | null,
+    partner: null as Shell | null,
+    mats: null as Mats | null,
+    /** What the worker is raising, by request number. */
+    jobs: new Map<number, Job>(),
+    requests: 0,
+    worker: null as Worker | null,
+    wild: 0.8,
+    showBends: false,
+    dirty: true,
+    turn: -1.15,
+    tilt: 0.2,
+    distance: 18,
+    drifting: true
+  });
+  live.current.wild = wild;
+
+  const propose = useCallback((slot: number, tries: number) => {
+    const state = live.current;
+    const { parent, partner, wild } = state;
+    const child = partner ? cross(parent!, partner, Math.random) : parent!;
+    // After several failures stay closer to the parent, which is known to work.
+    const shell = mutate(child, tries > 5 ? 0.15 : partner ? wild * 0.3 : wild * (0.7 + (slot % 4) * 0.15), Math.random);
+    const request: RaiseRequest = { id: ++state.requests, code: toCode(shell) };
+    state.jobs.set(request.id, { slot, tries });
+    state.worker?.postMessage(request);
+  }, []);
+
+  const breed = useCallback(() => {
+    live.current.jobs.clear();
+    for (let slot = 0; slot < RELATIVES; slot++) propose(slot, 0);
+    setRelatives(Array.from({ length: RELATIVES }, () => null));
+  }, [propose]);
+
+  /** Makes a shell the parent. `mats` is its finished simulation, if there is one. */
+  const open = useCallback(
+    (shell: Shell, { mats, remember = true, partner = null }: { mats?: Mats; remember?: boolean; partner?: Shell | null } = {}) => {
+      const state = live.current;
+      const code = toCode(shell);
+      Object.assign(state, { parent: shell, partner, mats: mats ?? new Mats(shell), dirty: true });
+      if (!mats) for (let n = 0; n < STEPS * 0.75; n++) state.mats!.step();
+      state.distance = pictureDistance(state.mats!);
+      if (remember) window.history.pushState(null, '', `?shell=${code}`);
+      setCurrent({ code, garden: shell.garden });
+      breed();
+    },
+    [breed]
+  );
+
+  /** Random shells until one can be bent. */
+  const surprise = useCallback(
+    (garden?: number) => {
+      for (;;) {
+        const shell = randomShell(Math.random, garden);
+        const mats = new Mats(shell);
+        while (mats.steps < STEPS) mats.step();
+        mats.measure();
+        if (mats.works && mats.height > 2.2) return open(shell, { mats });
+      }
+    },
+    [open]
+  );
+
+  useEffect(() => {
+    const worker = new Worker(new URL('../../lib/breed/raise.worker.ts', import.meta.url));
+    live.current.worker = worker;
+    return () => worker.terminate();
+  }, []);
+
+  useEffect(() => {
+    setFavourites(readFavourites());
+    const fromAddress = () => fromCode(new URLSearchParams(window.location.search).get('shell'));
+    open(fromAddress() ?? fromCode(FIRST)!, { remember: false });
+    const onBack = () => open(fromAddress() ?? fromCode(FIRST)!, { remember: false });
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, [open]);
+
+  useEffect(() => {
+    const [view, canvas] = [viewRef.current!, canvasRef.current!];
+    const large = new GardenScene(canvas, true);
+    const small = new GardenScene(document.createElement('canvas'), false);
+    small.resize(PICTURE.width, PICTURE.height, 1);
+    const state = live.current;
+    const fit = new ResizeObserver(() => {
+      large.resize(view.clientWidth, view.clientHeight, Math.min(window.devicePixelRatio, 2));
+      state.dirty = true;
+    });
+    fit.observe(view);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) state.drifting = false;
+
+    /** Answers for an earlier parent are no longer in the list and are ignored. */
+    state.worker!.onmessage = ({ data: { id, code, works, position } }: MessageEvent<RaiseResult>) => {
+      const job = state.jobs.get(id);
+      if (!job) return;
+      state.jobs.delete(id);
+      if (!works && job.tries < MAX_TRIES) return propose(job.slot, job.tries + 1);
+      const shell = fromCode(code)!;
+      const mats = settled(shell, position);
+      small.show(mats, false);
+      small.look(-1.05, 0.3, pictureDistance(mats) * 0.86);
+      small.render();
+      const picture = small.renderer.domElement.toDataURL('image/jpeg', 0.85);
+      setRelatives((all) => all.map((relative, slot) => (slot === job.slot ? { shell, mats, picture } : relative)));
+    };
+
+    let frame = 0;
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      const { mats } = state;
+      if (!mats) return;
+      if (mats.steps < STEPS) {
+        for (let n = 0; n < 3; n++) mats.step();
+        mats.measure();
+        state.dirty = true;
+      }
+      if (state.drifting) state.turn += 0.0008;
+      if (state.dirty) large.show(mats, state.showBends);
+      if (state.dirty || state.drifting) {
+        // On a tall, narrow screen the shell needs more distance to fit across.
+        large.look(state.turn, state.tilt, state.distance * Math.max(1, 1.25 / large.camera.aspect));
+        large.render();
+      }
+      state.dirty = false;
+    };
+    draw();
+    return () => {
+      cancelAnimationFrame(frame);
+      fit.disconnect();
+      large.dispose();
+      small.dispose();
+    };
+  }, [propose]);
+
+  const pointers = useRef(new Map<number, [number, number]>());
+  const onPointerMove = (e: React.PointerEvent) => {
+    const [state, last] = [live.current, pointers.current.get(e.pointerId)];
+    if (!last) return;
+    const spread = () => {
+      const [a, b] = [...pointers.current.values()];
+      return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
+    };
+    const before = spread();
+    pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (before) state.distance = Math.max(6, Math.min(45, (state.distance * before) / spread()));
+    else {
+      state.turn -= (e.clientX - last[0]) * 0.006;
+      state.tilt = Math.max(0.04, Math.min(1.4, state.tilt + (e.clientY - last[1]) * 0.005));
+    }
+    state.dirty = true;
+  };
+  const release = (e: React.PointerEvent) => pointers.current.delete(e.pointerId);
+
+  const keep = (next: Favourite[]) => {
+    setFavourites(next);
+    try {
+      localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next));
+    } catch {
+      // Private windows may refuse; the row then lasts until the page closes.
+    }
+  };
+  const liked = favourites.some((f) => f.code === current?.code);
+  const like = () => {
+    if (!current) return;
+    if (liked) return keep(favourites.filter((f) => f.code !== current.code));
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width: 200, height: 160 });
+    const [view, scale] = [canvasRef.current!, Math.max(200 / canvasRef.current!.width, 160 / canvasRef.current!.height)];
+    live.current.dirty = true;
+    requestAnimationFrame(() => {
+      const [w, h] = [view.width * scale, view.height * scale];
+      canvas.getContext('2d')!.drawImage(view, (200 - w) / 2, (160 - h) / 2, w, h);
+      keep([{ code: current.code, picture: canvas.toDataURL('image/jpeg', 0.8) }, ...favourites].slice(0, 24));
+    });
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this address:', window.location.href);
+    }
+  };
+
+  const changeGarden = (garden: number) => {
+    if (live.current.parent) open({ ...live.current.parent, garden });
+  };
+
+  return (
+    <div className="breeder">
+      <div className="breeder-view" ref={viewRef}>
+        <canvas
+          ref={canvasRef}
+          aria-label="The chosen shell in the garden. Drag to look around."
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+            live.current.drifting = false;
+          }}
+          onPointerMove={onPointerMove}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onWheel={(e) => {
+            live.current.distance = Math.max(6, Math.min(45, live.current.distance * Math.exp(e.deltaY * 0.001)));
+            live.current.dirty = true;
+          }}
+        />
+        <div className="breeder-gardens" role="group" aria-label="Garden">
+          {GARDENS.map((name, garden) => (
+            <button key={name} type="button" aria-pressed={current?.garden === garden} onClick={() => changeGarden(garden)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="breeder-bar">
+        <button type="button" className="is-main" onClick={() => surprise(current?.garden)}>
+          Surprise me
+        </button>
+        <button type="button" onClick={() => window.history.back()}>
+          Back
+        </button>
+        <button type="button" aria-pressed={liked} onClick={like}>
+          {liked ? '♥ Kept' : '♡ Keep'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (live.current.parent) live.current.mats = new Mats(live.current.parent);
+          }}
+        >
+          Raise again
+        </button>
+        <button
+          type="button"
+          aria-pressed={showBends}
+          onClick={() => {
+            live.current.showBends = !showBends;
+            live.current.dirty = true;
+            setShowBends(!showBends);
+          }}
+        >
+          Tight bends
+        </button>
+        <button type="button" onClick={copy}>
+          {copied ? 'Copied' : 'Copy link'}
+        </button>
+        <label>
+          Alike
+          <input
+            type="range"
+            min={0.25}
+            max={1.5}
+            step={0.05}
+            value={wild}
+            onChange={(e) => setWild(Number(e.target.value))}
+            onPointerUp={breed}
+            onKeyUp={breed}
+          />
+          Wild
+        </label>
+      </div>
+
+      <div className="breeder-relatives">
+        {relatives.map((relative, slot) => (
+          <button
+            key={slot}
+            type="button"
+            disabled={!relative}
+            aria-label={`Relative ${slot + 1}`}
+            onClick={() => relative && open(relative.shell, { mats: relative.mats })}
+          >
+            {relative && <img src={relative.picture} alt="" />}
+          </button>
+        ))}
+      </div>
+
+      {favourites.length > 0 && (
+        <div className="breeder-favourites" aria-label="Kept shells">
+          {favourites.map(({ code, picture }) => (
+            <div key={code}>
+              <button type="button" aria-label="Open this kept shell" onClick={() => open(fromCode(code)!)}>
+                <img src={picture} alt="" />
+              </button>
+              <button
+                type="button"
+                disabled={code === current?.code}
+                onClick={() => live.current.parent && open(live.current.parent, { mats: live.current.mats!, remember: false, partner: fromCode(code) })}
+              >
+                Cross
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
