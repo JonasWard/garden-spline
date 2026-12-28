@@ -23,54 +23,31 @@ const rowLength = (tower: boolean) => (tower ? TOWER_GENES.length : MAT_LENGTH);
 /** Turning past the end arrives at the start again. */
 const AROUND: Gene[] = ['turn', 'grain'];
 
-export type Foot = { push: number; lift: number };
-
-/** How the laths gather and spread: in waves across the mat, or in rings around its middle. */
-export type Rhythm = { strength: number; turn: number; waves: number; rings: boolean; openness: number };
-
-export type MatPlan = {
-  /** Outline: `feet` lobes around the centre, stretched along one axis. */
-  size: number;
-  lobes: number;
-  sharpness: number;
-  length: number;
-  turn: number;
-  /** Direction of the laths. */
-  grain: number;
-  twist: number;
-  x: number;
-  y: number;
-  opening: { x: number; y: number; radius: number } | null;
-  /** Middle on the ground and the tips up, like an open flower. */
-  trunk: boolean;
-  rhythm: Rhythm;
-  /** Share of the bend limit from which laths are doubled; `null` for a single layer everywhere. */
-  doubleFrom: number | null;
-  /** `null` where a tip hangs free. */
-  feet: (Foot | null)[];
-};
-
 export type Random = () => number;
 
-const readMat = (row: number[], mats: number): MatPlan => {
+export type MatPlan = ReturnType<typeof readMat>;
+
+const readMat = (row: number[], mats: number) => {
   const part = (gene: Gene) => row[GENES.indexOf(gene)]! / 63;
   const between = (gene: Gene, low: number, high: number) => low + part(gene) * (high - low);
   const trunk = part('trunk') > 0.8;
   const size = between('size', 4.6, 7.2) / Math.sqrt(1 + (mats - 1) * 0.45);
   const count = 3 + Math.round(part('feet') * (trunk ? 3 : FEET - 3));
   const push = between('push', 0.1, trunk ? 0.28 : 0.38);
-  const feet = Array.from({ length: count }, (_, f): Foot | null => {
+  const feet = Array.from({ length: count }, (_, f): { push: number; lift: number } | null => {
     const [how, height] = [row[GENES.length + 2 * f]! / 63, row[GENES.length + 2 * f + 1]! / 63];
     if (trunk) return { push: push * (0.7 + how * 0.5), lift: size * (0.32 + height * 0.14) };
     if (how < 0.1 && f > 1) return null;
     return { push: push * (0.6 + how * 0.7), lift: height > 0.75 && mats === 1 ? (height - 0.7) * 8 : 0 };
   });
   return {
+    // Outline: a lobe for every foot around the centre, stretched along one axis.
     size,
     lobes: between('lobes', 0.05, 0.6),
     sharpness: between('sharpness', 0.6, 2.6),
     length: between('length', 0.75, 1.35),
     turn: part('turn') * 2 * Math.PI,
+    /** Direction of the laths. */
     grain: (part('grain') * Math.PI) / 2,
     twist: between('twist', -1, 1) * Math.abs(between('twist', -1, 1)) * (trunk ? 0.3 : 0.9),
     x: Math.cos(part('direction') * 2 * Math.PI) * size * between('distance', 1, 1.5),
@@ -83,7 +60,9 @@ const readMat = (row: number[], mats: number): MatPlan => {
             radius: size * (part('opening') - 0.6) * 0.6
           }
         : null,
+    /** Middle on the ground and the tips up, like an open flower. */
     trunk,
+    /** How the laths gather and spread: in waves across the mat, or in rings around its middle. */
     rhythm: {
       // About a third of the mats keep an even pattern.
       strength: Math.max(0, between('rhythm', -0.5, 1)),
@@ -92,7 +71,9 @@ const readMat = (row: number[], mats: number): MatPlan => {
       rings: part('rhythmTurn') > 0.6,
       openness: part('openness')
     },
+    /** Share of the bend limit from which laths are doubled; `null` for a single layer everywhere. */
     doubleFrom: part('doubling') > 0.45 ? between('doubling', 1.6, 0.5) : null,
+    /** `null` where a tip hangs free. */
     feet
   };
 };
@@ -135,42 +116,27 @@ export const readShell = ({ mats }: Shell): MatPlan[] => {
   return plans;
 };
 
-/** A tube of diagonal laths. Radii are shares of its radius at rest; towards 1.4 the laths would lie flat. */
-export type TowerPlan = {
-  /** Laths in each direction, always even. */
-  around: number;
-  /** Rows of crossings from bottom to top. */
-  tall: number;
-  base: number;
-  waist: number;
-  waistAt: number;
-  top: number;
-  lean: [number, number];
-  feet: number;
-  /** How far the openings between the feet, and between the petals at the top, reach as shares of the height. */
-  arch: number;
-  petals: number;
-  petal: number;
-  turn: number;
-  rhythm: { strength: number; waves: number; openness: number };
-  doubleFrom: number | null;
-};
+export type TowerPlan = ReturnType<typeof readTower>;
 
-export const readTower = (row: number[]): TowerPlan => {
+/** A tube of diagonal laths. Radii are shares of its radius at rest; towards 1.4 the laths would lie flat. */
+export const readTower = (row: number[]) => {
   const part = (gene: TowerGene) => row[TOWER_GENES.indexOf(gene)]! / 63;
   const between = (gene: TowerGene, low: number, high: number) => low + part(gene) * (high - low);
   /** Zero for part of the range, so plain edges and upright towers are common. */
   const sometimes = (gene: TowerGene, from: number, high: number) => Math.max(0, between(gene, from, high));
   const lean = (gene: TowerGene) => Math.sign(part(gene) - 0.5) * Math.max(0, Math.abs(between(gene, -1, 1)) - 0.5) * 4;
   return {
+    /** Laths in each direction, always even. */
     around: 2 * Math.round(between('around', 8, 15)),
+    /** Rows of crossings from bottom to top. */
     tall: Math.round(between('tall', 12, 24)),
     base: between('base', 0.4, 1.2),
     waist: between('waist', 0.3, 0.9),
     waistAt: between('waistAt', 0.45, 0.72),
     top: between('top', 0.25, 1.36),
-    lean: [lean('leanX'), lean('leanY')],
+    lean: [lean('leanX'), lean('leanY')] as const,
     feet: Math.round(between('feet', 2, 6)),
+    /** How far the openings between the feet, and between the petals at the top, reach as shares of the height. */
     arch: sometimes('arch', -0.12, 0.4),
     petals: Math.round(between('petals', 2, 7)),
     petal: sometimes('petal', -0.18, 0.42),
