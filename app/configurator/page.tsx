@@ -16,12 +16,13 @@ import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
 import { ViewSettingsUI } from '@/components/ui/configurator/ViewSettings';
 import { ConfiguratorPanel } from '@/components/ui/configurator/ConfiguratorPanel';
 import { ZoomToExtentsButton } from '@/components/ui/configurator/ZoomToExtentsButton';
+import { SceneMessage } from '@/components/ui/configurator/SceneMessage';
 import { BeamSettings } from '@/components/ui/configurator/BeamSettings';
 import { ControlPointSettings } from '@/components/ui/configurator/ControlPointSettings';
 import {
   createDefaultConfiguratorState,
   encodeConfiguratorState,
-  resolveConfiguratorStateFromEncoded,
+  loadConfiguratorState,
   type ConfiguratorState
 } from '@/components/ui/state-string/densing-state';
 
@@ -55,6 +56,8 @@ function ConfiguratorPageContent() {
   const [beam, setBeamType] = useState(initialState.beam);
   const [viewSettings, setViewSettings] = useState(initialState.viewSettings);
   const [urlHydrated, setUrlHydrated] = useState(false);
+  /** After a broken link: the state shown in its place. The URL is kept until this is edited. */
+  const [unreadableLinkState, setUnreadableLinkState] = useState<string | null>(null);
   const [cameraFitKey, setCameraFitKey] = useState(0);
   const [pdfExportKey, setPdfExportKey] = useState(0);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
@@ -84,7 +87,8 @@ function ConfiguratorPageContent() {
   }, [encodedState, pathname]);
 
   useEffect(() => {
-    const loaded = resolveConfiguratorStateFromEncoded(searchParams.get('state'));
+    const { state: loaded, readable } = loadConfiguratorState(searchParams.get('state'));
+    setUnreadableLinkState(readable ? null : encodeConfiguratorState(loaded));
     applyConfiguratorState(loaded, {
       setAxisType,
       setReferenceSurfaceBase,
@@ -98,31 +102,30 @@ function ConfiguratorPageContent() {
   }, []);
 
   useEffect(() => {
-    if (!urlHydrated || !encodedState) return;
+    if (!urlHydrated || !encodedState || encodedState === unreadableLinkState) return;
+    setUnreadableLinkState(null);
     const id = window.setTimeout(() => {
       if (searchParams.get('state') === encodedState) return;
       router.replace(`${pathname}?state=${encodeURIComponent(encodedState)}`, { scroll: false });
     }, URL_SYNC_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
-  }, [urlHydrated, encodedState, pathname, router, searchParams]);
+  }, [urlHydrated, encodedState, unreadableLinkState, pathname, router, searchParams]);
 
   useEffect(() => {
     if (!urlHydrated || !encodedState) return;
     const onPopState = () => {
       const encoded = new URLSearchParams(window.location.search).get('state');
       if (!encoded || encoded === encodedState) return;
-      try {
-        applyConfiguratorState(resolveConfiguratorStateFromEncoded(encoded), {
-          setAxisType,
-          setReferenceSurfaceBase,
-          setControlPointDeltas,
-          setBeamType,
-          setViewSettings
-        });
-        requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
-      } catch (e) {
-        console.error('Failed to load configurator state from URL:', e);
-      }
+      const { state: loaded, readable } = loadConfiguratorState(encoded);
+      setUnreadableLinkState(readable ? null : encodeConfiguratorState(loaded));
+      applyConfiguratorState(loaded, {
+        setAxisType,
+        setReferenceSurfaceBase,
+        setControlPointDeltas,
+        setBeamType,
+        setViewSettings
+      });
+      requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -156,6 +159,10 @@ function ConfiguratorPageContent() {
           setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions));
         }}
       />
+
+      {unreadableLinkState !== null && (
+        <SceneMessage>This link could not be read, so you are seeing the default design. It may be incomplete.</SceneMessage>
+      )}
 
       <ZoomToExtentsButton onClick={() => setCameraFitKey((k) => k + 1)} />
 

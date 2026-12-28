@@ -188,9 +188,12 @@ export const denseToConfiguratorState = (dense: DenseConfiguratorState): Configu
 export const encodeConfiguratorState = (state: ConfiguratorState): string =>
   densing(CONFIGURATOR_DENSE_SCHEMA, configuratorStateToDense(state));
 
+/** Version 2 strings (first byte 2) lack the final flag; one padding character supplies its bit. */
+const padVersion2 = (encoded: string): string => (/^A[g-v]/.test(encoded) ? `${encoded}A` : encoded);
+
 /** Restore configurator state from a dense string. */
 export const decodeConfiguratorState = (encoded: string): ConfiguratorState =>
-  denseToConfiguratorState(undensing(CONFIGURATOR_DENSE_SCHEMA, encoded) as DenseConfiguratorState);
+  denseToConfiguratorState(undensing(CONFIGURATOR_DENSE_SCHEMA, padVersion2(encoded)) as DenseConfiguratorState);
 
 /** Canonical dense string used when no `?state=` is provided. */
 export const DEFAULT_CONFIGURATOR_STATE =
@@ -199,13 +202,19 @@ export const DEFAULT_CONFIGURATOR_STATE =
 export const createDefaultConfiguratorState = (): ConfiguratorState =>
   decodeConfiguratorState(DEFAULT_CONFIGURATOR_STATE);
 
-/** Decode URL/state string, falling back to {@link DEFAULT_CONFIGURATOR_STATE}. */
-export const resolveConfiguratorStateFromEncoded = (encoded: string | null | undefined): ConfiguratorState => {
+export type LoadedConfiguratorState = {
+  state: ConfiguratorState;
+  /** False when a string was given but could not be decoded, so `state` is the default. */
+  readable: boolean;
+};
+
+/** Decode a URL state string, falling back to {@link DEFAULT_CONFIGURATOR_STATE}. */
+export const loadConfiguratorState = (encoded: string | null | undefined): LoadedConfiguratorState => {
   const raw = encoded?.trim();
-  if (!raw) return createDefaultConfiguratorState();
+  if (!raw) return { state: createDefaultConfiguratorState(), readable: true };
   try {
-    return decodeConfiguratorState(raw);
+    return { state: decodeConfiguratorState(raw), readable: true };
   } catch {
-    return createDefaultConfiguratorState();
+    return { state: createDefaultConfiguratorState(), readable: false };
   }
 };
