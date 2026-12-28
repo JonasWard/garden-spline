@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { emptyControlPointDeltas } from '@/lib/components/logic/reference-surface/control-point-deltas';
-import { DEFAULT_SHAPES, FLAT_SHAPE, type ShapeType } from '@/lib/components/types/shape';
+import { DEFAULT_SHAPES, type ShapeType } from '@/lib/components/types/shape';
 import {
   createDefaultConfiguratorState,
   decodeConfiguratorState,
@@ -57,14 +57,6 @@ describe('configurator link state', () => {
       };
       expect(decodeConfiguratorState(encodeConfiguratorState(state))).toEqual(state);
     }
-  });
-
-  test('version 4 links open with a flat shape', () => {
-    const { shape, axisType, referenceSurfaceBase, controlPointDeltas } = decodeConfiguratorState('BIxwgZB9ASuIAwacJMkAAjGDplQ');
-    expect(shape).toEqual(FLAT_SHAPE);
-    expect(axisType).toEqual({ type: 'hex', globalSize: 1, fit: { across: 9, along: null } });
-    expect(referenceSurfaceBase).toEqual({ n: 4, m: 3, dX: 10.01 / 4, dY: 2 });
-    expect(controlPointDeltas.flatMap((d, i) => (d ? [[i, d]] : []))).toEqual([[5, { x: 0.5, y: -1, z: 2.25 }]]);
   });
 
   test('every shape is kept', () => {

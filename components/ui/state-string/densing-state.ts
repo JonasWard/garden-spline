@@ -36,7 +36,7 @@ import { BEAM_STACK_MIN_MAX } from '@/lib/components/types/beam';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import type { ViewSettings } from '@/components/ui/configurator/ViewSettings';
 
-/** Wire-format version (bump when {@link CONFIGURATOR_DENSE_SCHEMA} layout changes). */
+/** Wire-format version (bump when {@link CONFIGURATOR_DENSE_SCHEMA} layout changes). Version 4 was never released. */
 export const CONFIGURATOR_STATE_VERSION = 5;
 
 const AXIS_PATTERN_TYPES = ['tri', 'quad', 'hex', 'octagonal'] as const;
@@ -70,7 +70,7 @@ const controlPointDeltaPointer = (max: number) =>
     )
   );
 
-/** Largest move versions 2 to 4 could store. */
+/** Largest move versions 2 and 3 could store. */
 const OLD_DELTA_MAX = 10;
 
 const axisTypeField = union('axisType', enumeration('type', AXIS_PATTERN_TYPES), {
@@ -155,18 +155,6 @@ const extentField = object(
 const heightField = fixed('height', SHAPE_HEIGHT_MIN_MAX.min, SHAPE_HEIGHT_MIN_MAX.max, SPACING_PRECISION);
 const openingField = fixed('opening', SHAPE_OPENING_MIN_MAX.min, SHAPE_OPENING_MIN_MAX.max, SPACING_PRECISION);
 
-/** Layout of version 4 (no starting shape). Only for reading; never change it. */
-const VERSION_4_SCHEMA = schema(
-  controlPointDeltaPointer(OLD_DELTA_MAX),
-  int('version', 0, 255),
-  axisTypeField,
-  patternFitField,
-  extentField,
-  controlPointDeltasField,
-  beamField,
-  viewSettingsField
-);
-
 export const CONFIGURATOR_DENSE_SCHEMA = schema(
   controlPointDeltaPointer(CONTROL_POINT_DELTA_MAX),
   int('version', 0, 255),
@@ -238,21 +226,18 @@ export const configuratorStateToDense = (state: ConfiguratorState): DenseConfigu
   };
 };
 
-type Version4State = Omit<DenseConfiguratorState, 'shape'>;
+type Version3State = Omit<DenseConfiguratorState, 'extent' | 'patternFit' | 'shape'> & {
+  referenceSurfaceBase: ReferenceSurfaceBase;
+};
 
-/** Before version 5 every surface started flat. */
-const upgradeVersion4 = (dense: Version4State): DenseConfiguratorState => ({ ...dense, shape: FLAT_SHAPE });
-
-type Version3State = Omit<Version4State, 'extent' | 'patternFit'> & { referenceSurfaceBase: ReferenceSurfaceBase };
-
-/** Version 2 had no ground plane setting; version 3 stored the spacing and always sized patterns in metres. */
-const upgradeVersion3 = ({ referenceSurfaceBase: base, ...rest }: Version3State): DenseConfiguratorState =>
-  upgradeVersion4({
-    ...rest,
-    viewSettings: rest.version === 2 ? { ...rest.viewSettings, showBottomPlane: true } : rest.viewSettings,
-    patternFit: null,
-    extent: { n: base.n, m: base.m, width: getWidth(base), depth: getDepth(base) }
-  });
+/** Version 2 had no ground plane setting; version 3 stored the spacing, a pattern size in metres and no shape. */
+const upgradeVersion3 = ({ referenceSurfaceBase: base, ...rest }: Version3State): DenseConfiguratorState => ({
+  ...rest,
+  viewSettings: rest.version === 2 ? { ...rest.viewSettings, showBottomPlane: true } : rest.viewSettings,
+  patternFit: null,
+  extent: { n: base.n, m: base.m, width: getWidth(base), depth: getDepth(base) },
+  shape: FLAT_SHAPE
+});
 
 /** Removes decoding noise such as 0.030000000000000002; every stored value has at most three decimals. */
 const roundValues = <T extends object>(values: T): T =>
@@ -290,8 +275,6 @@ export const decodeConfiguratorState = (encoded: string): ConfiguratorState => {
   switch (version) {
     case CONFIGURATOR_STATE_VERSION:
       return denseToConfiguratorState(undensing(CONFIGURATOR_DENSE_SCHEMA, encoded) as DenseConfiguratorState);
-    case 4:
-      return denseToConfiguratorState(upgradeVersion4(undensing(VERSION_4_SCHEMA, encoded) as Version4State));
     case 3:
       return denseToConfiguratorState(upgradeVersion3(undensing(VERSION_3_SCHEMA, encoded) as Version3State));
     case 2:
