@@ -187,7 +187,7 @@ function ConfiguratorPageContent() {
       )}
 
       {tooLarge && (
-        <SceneMessage>Too many beams to draw. Increase the pattern&apos;s global size, or use a smaller grid.</SceneMessage>
+        <SceneMessage>Too many beams to draw. Use larger or fewer pattern repeats, or a smaller surface.</SceneMessage>
       )}
 
       <ZoomToExtentsButton onClick={() => setCameraFitKey((k) => k + 1)} />
@@ -205,7 +205,7 @@ function ConfiguratorPageContent() {
               }
         }
         sections={[
-          { id: 'axis', content: <AxisSettings axis={axisType} setAxis={setAxisType} /> },
+          { id: 'axis', content: <AxisSettings axis={axisType} setAxis={setAxisType} surface={referenceSurface} /> },
           {
             id: 'surface',
             content: (

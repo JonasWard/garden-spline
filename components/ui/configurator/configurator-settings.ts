@@ -11,8 +11,8 @@ export const CONFIGURATOR_SETTINGS_SECTION_IDS = [
 export type ConfiguratorSettingsSectionId = (typeof CONFIGURATOR_SETTINGS_SECTION_IDS)[number];
 
 export const CONFIGURATOR_SETTINGS_SECTION_LABELS: Record<ConfiguratorSettingsSectionId, string> = {
-  axis: 'Axis',
-  surface: 'Grid',
+  axis: 'Pattern',
+  surface: 'Surface',
   view: 'View',
   points: 'Points',
   beam: 'Beam'

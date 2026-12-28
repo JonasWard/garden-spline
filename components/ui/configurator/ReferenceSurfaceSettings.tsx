@@ -1,3 +1,4 @@
+import { getDepth, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import { NumericInput } from '../shared/NumericInput';
 
@@ -6,68 +7,51 @@ export type ReferenceSurfaceSettingsProps = {
   setReferenceSurface: (next: ReferenceSurfaceBase) => void;
 };
 
-const minMaxStepNM = { min: 1, max: 12, step: 1 };
-const minMaxStepdXdY = { min: 0.01, max: 10, step: 0.05 };
+const divisionLimits = { min: 1, max: 12, step: 1 };
+const sizeLimits = { min: 0.01, max: 120, step: 0.05 };
+
+/** Links store sizes in whole centimetres. */
+const toCentimetres = (v: number) => Number(v.toFixed(2));
 
 export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> = ({
-  referenceSurface,
+  referenceSurface: surface,
   setReferenceSurface
 }) => (
-  <section className="configurator-panel section" aria-label="Reference surface base layout">
+  <section className="configurator-panel section" aria-label="Surface settings">
     <header className="configurator-panel-content-header">
-      <h2 className="text-base font-semibold text-white/90">Reference surface</h2>
+      <h2 className="text-base font-semibold text-white/90">Surface</h2>
     </header>
 
-    <div className="grid grid-cols-2 gap-2" data-surface-section="extent">
+    <div className="grid grid-cols-2 gap-2">
       <NumericInput
-        {...minMaxStepNM}
-        value={referenceSurface.n}
-        onChange={(n) =>
-          setReferenceSurface({
-            ...referenceSurface,
-            n
-          })
-        }
-        label="n (column spans)"
+        {...sizeLimits}
+        label="Width (m)"
+        value={getWidth(surface)}
+        onChange={(width) => setReferenceSurface({ ...surface, dX: toCentimetres(width) / surface.n })}
+      />
+      <NumericInput
+        {...sizeLimits}
+        label="Depth (m)"
+        value={getDepth(surface)}
+        onChange={(depth) => setReferenceSurface({ ...surface, dY: toCentimetres(depth) / surface.m })}
+      />
+      <NumericInput
+        {...divisionLimits}
+        label="Divisions across"
+        value={surface.n}
+        onChange={(n) => setReferenceSurface({ ...surface, n })}
         isInteger
       />
       <NumericInput
-        {...minMaxStepNM}
-        value={referenceSurface.m}
-        onChange={(m) =>
-          setReferenceSurface({
-            ...referenceSurface,
-            m
-          })
-        }
-        label="m (row spans)"
+        {...divisionLimits}
+        label="Divisions along"
+        value={surface.m}
+        onChange={(m) => setReferenceSurface({ ...surface, m })}
         isInteger
       />
     </div>
-
-    <div className="grid grid-cols-2 gap-2" data-surface-section="spacing">
-      <NumericInput
-        {...minMaxStepdXdY}
-        value={referenceSurface.dX}
-        onChange={(dX) =>
-          setReferenceSurface({
-            ...referenceSurface,
-            dX
-          })
-        }
-        label="dX"
-      />
-      <NumericInput
-        {...minMaxStepdXdY}
-        value={referenceSurface.dY}
-        onChange={(dY) =>
-          setReferenceSurface({
-            ...referenceSurface,
-            dY
-          })
-        }
-        label="dY"
-      />
-    </div>
+    <p className="m-0 text-xs text-white/70">
+      Divisions set how many control points there are. Size and shape stay; using fewer can lose detail.
+    </p>
   </section>
 );
