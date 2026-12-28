@@ -80,7 +80,12 @@ describe('mats', () => {
     const apart = raised.filter((mats) => mats.crossings === 0);
     // About three in four over many groups; the others are never offered.
     expect(apart.length / groups.length).toBeGreaterThan(0.5);
-    for (const mats of raised) if (mats.works) expect(mats.crossings).toBe(0);
+    for (const mats of raised) {
+      if (!mats.works) continue;
+      expect(mats.crossings).toBe(0);
+      const standing = new Set(mats.feet.map((k) => mats.matOf[k]));
+      expect(standing.size).toBe(new Set(mats.matOf).size);
+    }
   });
 
   test('laths keep their length and nothing sinks into the ground', () => {

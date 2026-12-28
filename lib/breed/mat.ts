@@ -317,9 +317,19 @@ export class Mats {
     return errors.sort((a, b) => a - b)[Math.floor(errors.length * 0.98)] ?? 0;
   }
 
-  /** Raised, at rest, tall enough to stand under, with no lath stretched and no mat passing through another. */
+  /** Every mat stands on two feet or more, counting a trunk; there is no weight here that would show one floating. */
+  private get stands(): boolean {
+    const held = new Map<number, number>();
+    for (const k of this.held.keys()) held.set(this.matOf[k]!, (held.get(this.matOf[k]!) ?? 0) + 1);
+    return new Set(this.matOf).size === [...held.values()].filter((count) => count >= 4).length;
+  }
+
+  /**
+   * Raised, at rest, tall enough to stand under, with no lath stretched and no mat floating or passing
+   * through another.
+   */
   get works(): boolean {
-    return this.lengthError < 0.04 && this.speed < 0.012 && this.height > 1.7 && this.crossings === 0;
+    return this.lengthError < 0.04 && this.speed < 0.012 && this.height > 1.7 && this.stands && this.crossings === 0;
   }
 }
 
