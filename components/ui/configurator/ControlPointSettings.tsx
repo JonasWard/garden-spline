@@ -14,7 +14,7 @@ export const ControlPointSettings: React.FC = () => {
   const setShowControlPoints = useR3FStore((state) => state.setShowControlPoints);
 
   return (
-    <section className="configurator-panel section" aria-label="Axis pattern settings">
+    <section className="configurator-panel section" aria-label="Control point settings">
       <header className="configurator-panel-content-header">
         <h2 className="text-base font-semibold text-white/90">Control Point</h2>
       </header>

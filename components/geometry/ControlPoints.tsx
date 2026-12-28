@@ -102,16 +102,18 @@ export const ControlPoints: React.FC<{
   const setSelected = useR3FStore((s) => s.setSelectedControlPoint);
   const setEnableOrbitConrol = useR3FStore((s) => s.setEnableOrbitConrol);
 
-  const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<Vector3[] | null>(null);
   const previewRef = useRef<Vector3[] | null>(null);
   const shown = preview ?? positions;
+
+  const stopListening = useRef<() => void>(() => {});
 
   const finishDrag = useCallback(
     (keep: boolean) => {
       const d = drag.current;
       if (!d) return;
       drag.current = null;
+      stopListening.current();
       cancelAnimationFrame(frame.current);
       if (keep) {
         if (previewRef.current) latest.current.onChange(previewRef.current);
@@ -120,11 +122,26 @@ export const ControlPoints: React.FC<{
       }
       previewRef.current = null;
       setPreview(null);
-      setDragging(false);
       setEnableOrbitConrol(true);
     },
     [setEnableOrbitConrol]
   );
+
+  /**
+   * On window: a cancelled touch is not reported by the scene, and the pointer may end anywhere.
+   * Attached at once rather than in an effect, because a quick tap can end before the next render.
+   */
+  const listenForEnd = (pointerId: number) => {
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const end = (keep: boolean) => (e: PointerEvent) => {
+      if (e.pointerId === pointerId) finishDrag(keep);
+    };
+    window.addEventListener('pointerup', end(true), { signal });
+    window.addEventListener('pointercancel', end(false), { signal });
+    window.addEventListener('keydown', (e) => e.key === 'Escape' && finishDrag(false), { signal });
+    stopListening.current = () => listeners.abort();
+  };
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (drag.current || e.button !== 0 || !groupRef.current) return;
@@ -146,7 +163,7 @@ export const ControlPoints: React.FC<{
     if (controls) controls.enabled = false;
     setEnableOrbitConrol(false);
     setSelected(picked.index);
-    setDragging(true);
+    listenForEnd(e.pointerId);
     (e.target as Element).setPointerCapture(e.pointerId);
   };
 
@@ -167,29 +184,9 @@ export const ControlPoints: React.FC<{
     });
   };
 
-  /** On window: a cancelled touch is not reported by the scene, and the pointer may end anywhere. */
-  useEffect(() => {
-    if (!dragging) return;
-    const ends = (keep: boolean) => (e: PointerEvent) => {
-      if (e.pointerId === drag.current?.pointerId) finishDrag(keep);
-    };
-    const onUp = ends(true);
-    const onCancel = ends(false);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') finishDrag(false);
-    };
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [dragging, finishDrag]);
-
   useEffect(
     () => () => {
+      stopListening.current();
       cancelAnimationFrame(frame.current);
       setEnableOrbitConrol(true);
     },
