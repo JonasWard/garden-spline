@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { AxisType } from '@/lib/components/types/axis';
 import type { BeamType } from '@/lib/components/types/beam';
 import { ReferenceSurface } from '@/lib/components/types/reference-surface';
@@ -18,11 +18,14 @@ import { ConfiguratorPdfCapture } from './export/ConfiguratorPdfCapture';
 import { SceneEnvironment } from './geometry/SceneEnvironment';
 import { SceneSky } from './geometry/SceneSky';
 import { OrbitControls } from '@react-three/drei';
+import { buildAxisBeamBufferGeometry } from '@/lib/components/logic/beam/renderer';
+import { estimateBeamSections, MAX_LIVE_BEAM_SECTIONS } from '@/lib/components/logic/beam/estimate-beam-size';
 import { computeConfiguratorBoundaryBox } from '@/lib/components/logic/view/configurator-boundary-bounds';
 import { geometryGroundLayoutFromBox } from '@/lib/components/logic/view/geometry-ground';
 import { CONFIGURATOR_WORLD_MATRIX } from '@/lib/components/logic/view/fit-camera-to-box';
 import { ViewSettings } from './ui/configurator/ViewSettings';
 import type { ConfiguratorState } from '@/components/ui/state-string/densing-state';
+import { useMediaQuery } from '@/components/ui/shared/use-media-query';
 import { useR3FStore } from '@/store/r3f-store';
 
 export type GridShellSceneProps = {
@@ -30,6 +33,8 @@ export type GridShellSceneProps = {
   axisType: AxisType;
   beam: BeamType;
   viewSettings: ViewSettings;
+  /** Leaves out beams and pattern lines, for designs too large to build. */
+  hideBeams?: boolean;
   onControlPointsChange: (positions: Vector3[]) => void;
   /** Increment after loading configurator state to frame the scene. */
   cameraFitKey?: number;
@@ -45,6 +50,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
   axisType,
   beam,
   viewSettings,
+  hideBeams = false,
   onControlPointsChange,
   cameraFitKey = 0,
   configuratorState,
@@ -55,16 +61,24 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
 }) => {
   const enableOrbitConrol = useR3FStore((s) => s.enableOrbitConrol);
   const showControlPoints = useR3FStore((s) => s.showControlPoints);
+  /** Phones and tablets have less graphics memory. */
+  const shadowResolution = useMediaQuery('(pointer: coarse)') ? 1024 : 2048;
   const orbitControlsRef = useRef<OrbitControlsImpl>(null);
 
+  const beamGeometry = useMemo(
+    () => (hideBeams ? null : buildAxisBeamBufferGeometry(axisType, referenceSurface, beam)),
+    [hideBeams, axisType, referenceSurface, beam]
+  );
+  useLayoutEffect(() => () => beamGeometry?.dispose(), [beamGeometry]);
+
   const boundaryBox = useMemo(
-    () => computeConfiguratorBoundaryBox(referenceSurface, beam),
-    [referenceSurface, beam]
+    () => computeConfiguratorBoundaryBox(referenceSurface, beamGeometry),
+    [referenceSurface, beamGeometry]
   );
   const groundLayout = useMemo(() => geometryGroundLayoutFromBox(boundaryBox), [boundaryBox]);
 
   return (
-    <Canvas camera={{ position: [2.5, 2, 2.5], fov: 45 }} shadows>
+    <Canvas camera={{ position: [2.5, 2, 2.5], fov: 45 }} shadows frameloop="demand">
       {isPdfExporting ? <color attach="background" args={['#ffffff']} /> : null}
       {!isPdfExporting && <fog attach="fog" args={['#c8dce8', 100, 200]} />}
       {!isPdfExporting && <SceneSky />}
@@ -94,7 +108,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
           position={[6, 10, 4]}
           intensity={1.35}
           castShadow
-          shadow-mapSize={[2048, 2048]}
+          shadow-mapSize={[shadowResolution, shadowResolution]}
           shadow-camera-left={-60}
           shadow-camera-right={60}
           shadow-camera-top={60}
@@ -106,19 +120,18 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
         />
         <SceneEnvironment
           layout={groundLayout}
+          shadowResolution={shadowResolution}
           showBottomPlane={viewSettings.showBottomPlane}
           showGround={!isPdfExporting}
           showHuman={!isPdfExporting}
         />
-        {!isPdfExporting && viewSettings.showAxis && (
+        {!isPdfExporting && !hideBeams && viewSettings.showAxis && (
           <AxisRender2d axis={axisType} referenceSurface={referenceSurface} />
         )}
-        {!isPdfExporting && viewSettings.showAxis3d && (
+        {!isPdfExporting && !hideBeams && viewSettings.showAxis3d && (
           <AxisRender3d axis={axisType} referenceSurface={referenceSurface} />
         )}
-        {(isPdfExporting || viewSettings.showBeam) && (
-          <BeamRender axis={axisType} referenceSurface={referenceSurface} beam={beam} />
-        )}
+        {beamGeometry && (isPdfExporting || viewSettings.showBeam) && <BeamRender geometry={beamGeometry} />}
         {!isPdfExporting && viewSettings.showReferenceSurfaceVisualisation && (
           <ReferenceGeometry referenceSurface={referenceSurface} showWireframe={viewSettings.showWireframe} />
         )}
@@ -126,7 +139,11 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
           <DividedFaceEdgesRender referenceSurface={referenceSurface} />
         )}
         {!isPdfExporting && showControlPoints && (
-          <ControlPoints positions={referenceSurface.controlPoints} onChange={onControlPointsChange} />
+          <ControlPoints
+            positions={referenceSurface.controlPoints}
+            onChange={onControlPointsChange}
+            live={estimateBeamSections(axisType, referenceSurface, beam) <= MAX_LIVE_BEAM_SECTIONS}
+          />
         )}
       </group>
     </Canvas>

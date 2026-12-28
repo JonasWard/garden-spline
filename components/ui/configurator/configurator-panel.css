@@ -32,21 +32,21 @@
 .configurator-panel-shell {
   position: fixed;
   z-index: 100;
-  top: 1rem;
-  right: 1rem;
+  top: calc(1rem + env(safe-area-inset-top));
+  right: calc(1rem + env(safe-area-inset-right));
   max-width: min(360px, 92vw);
   max-height: 3rem;
   overflow: hidden;
   background: #1a1a1ae6;
   backdrop-filter: blur(8px);
-  width: 10rem;
+  width: 10.5rem;
   transition: width 0.4s, max-height 0.4s, border-radius 0.4s;
   border-radius: 1rem;
 }
 
 .configurator-panel-shell.is-open {
   width: min(360px, 92vw);
-  max-height: 90svh;
+  max-height: min(90svh, 100svh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   border-radius: 1rem;
 }
 
@@ -95,6 +95,7 @@
 
 .configurator-panel-shell:not(.is-open) .configurator-panel-pdf,
 .configurator-panel-shell:not(.is-open) .configurator-panel-copy {
+  min-width: 2.75rem;
   padding: 0 0.5rem;
   font-size: 0.6875rem;
 }
@@ -155,6 +156,43 @@
 
 .configurator-panel-shell.is-open .configurator-panel-body > .configurator-panel {
   overflow-y: auto;
-  max-height: calc(90svh - 3rem);
+  max-height: calc(min(90svh, 100svh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) - 3rem);
   padding: 0 0.5rem 0.5rem;
+}
+
+.point-toolbar {
+  position: fixed;
+  z-index: 85;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: calc(1rem + env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100vw - 6rem);
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: #1a1a1ae6;
+}
+
+@media (pointer: coarse) {
+  .configurator-panel-shell label:has(> input[type='checkbox']) {
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  /* iOS zooms the page into any focused field with text below 16px. */
+  .configurator-panel-shell :is(input, select),
+  .point-toolbar input {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+
+.point-toolbar .segmented-select {
+  flex-shrink: 0;
+}
+
+.point-toolbar input {
+  width: 6rem;
+  min-width: 0;
 }

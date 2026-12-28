@@ -10,7 +10,7 @@ import {
   type ConfiguratorSettingsSectionId,
   SETTINGS_PANEL_OPEN_MIN_WIDTH_PX
 } from './configurator-settings';
-import { useCompactSettingsLayout } from './use-compact-settings-layout';
+import { useMediaQuery } from '../shared/use-media-query';
 
 import './configurator-panel.css';
 
@@ -47,7 +47,7 @@ export const ConfiguratorPanel: React.FC<{
   const [copied, setCopied] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<ConfiguratorSettingsSectionId>('axis');
   const contentId = useId();
-  const compact = useCompactSettingsLayout();
+  const compact = useMediaQuery(`(max-width: ${SETTINGS_PANEL_OPEN_MIN_WIDTH_PX - 1}px)`);
 
   const sectionOptions = useMemo(
     () =>

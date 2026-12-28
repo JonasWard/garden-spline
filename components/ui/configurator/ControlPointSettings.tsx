@@ -1,7 +1,6 @@
 import { useR3FStore } from '@/store/r3f-store';
 import { CheckboxHelper } from '../shared/CheckboxHelper';
 import { Select } from '../shared/Select';
-import { useEffect } from 'react';
 
 const constraintOptions: { value: 'x' | 'y' | 'z'; label: string }[] = [
   { value: 'x', label: 'X-direction' },
@@ -14,18 +13,8 @@ export const ControlPointSettings: React.FC = () => {
   const showControlPoints = useR3FStore((state) => state.showControlPoints);
   const setShowControlPoints = useR3FStore((state) => state.setShowControlPoints);
 
-  useEffect(() => {
-    const listener = (e: KeyboardEvent) => {
-      if (e.key === 'x') useR3FStore.getState().setControlPointConstraint('x');
-      if (e.key === 'y') useR3FStore.getState().setControlPointConstraint('y');
-      if (e.key === 'z') useR3FStore.getState().setControlPointConstraint('z');
-    };
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, [controlPointConstraint]);
-
   return (
-    <section className="configurator-panel section" aria-label="Axis pattern settings">
+    <section className="configurator-panel section" aria-label="Control point settings">
       <header className="configurator-panel-content-header">
         <h2 className="text-base font-semibold text-white/90">Control Point</h2>
       </header>

@@ -1,13 +1,6 @@
-import { clamp, clampInt } from '@/lib/grid-shell/utils';
 import { type Ref, useEffect, useState } from 'react';
 import { LabelWrapper } from './LabelWrapper';
-
-const parseValue = (value: string, min?: number, max?: number, isInteger: boolean = false) => {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  if (min === undefined || max === undefined) return n;
-  return (isInteger ? clampInt : clamp)(n, min, max);
-};
+import { parseNumericInput } from './numeric-value';
 
 export const NumericInput: React.FC<{
   isInteger?: boolean;
@@ -18,26 +11,35 @@ export const NumericInput: React.FC<{
   onChange: (value: number) => void;
   inputRef?: Ref<HTMLInputElement>;
   label?: string;
+  /** Accessible name when there is no visible label. */
+  ariaLabel?: string;
   onFocus?: () => void;
   /** Return `false` to skip commit on blur (e.g. Escape). */
   onBlur?: () => boolean | void;
-}> = ({ value, onChange, inputRef, step = 1, isInteger = false, label, min, max, onFocus, onBlur }) => {
+}> = ({ value, onChange, inputRef, step = 1, isInteger = false, label, ariaLabel, min, max, onFocus, onBlur }) => {
   const [internalValue, setInternalValue] = useState<string>(value.toString());
 
   useEffect(() => {
     setInternalValue(value.toString());
   }, [value]);
 
+  /** Reports only real changes, so passing through a field never triggers a reset. */
   const commit = () => {
-    const parsed = parseValue(internalValue, min, max, isInteger);
-    if (parsed !== null) onChange(parsed);
-    else setInternalValue(value.toString());
+    const parsed = parseNumericInput(internalValue, { min, max, isInteger });
+    setInternalValue((parsed ?? value).toString());
+    if (parsed !== null && parsed !== value) onChange(parsed);
+  };
+
+  /** The browser's stepper buttons only produce a click; half-typed text is left alone. */
+  const commitStepper = () => {
+    if (parseNumericInput(internalValue, { min, max, isInteger }) !== null) commit();
   };
 
   return (
     <LabelWrapper label={label}>
       <input
         type="number"
+        aria-label={ariaLabel}
         className="bg-black/30 border border-white/20 rounded-lg px-3 py-2 outline-none focus:border-[#f3d5a3] text-white w-full min-w-[7.5rem]"
         ref={inputRef}
         value={internalValue}
@@ -50,11 +52,10 @@ export const NumericInput: React.FC<{
           }
           commit();
         }}
-        onClick={() => commit()}
+        onClick={commitStepper}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            commit();
             (e.target as HTMLInputElement).blur();
           }
         }}

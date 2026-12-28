@@ -2,11 +2,8 @@ import { Vector2, Vector3 } from 'three';
 
 import { AxisLine, AxisType } from '../../types/axis';
 import { ReferenceSurface, ReferenceSurfaceBase } from '../../types/reference-surface';
-import {
-  AXIS_BEAM_UV_SAMPLE_STEP,
-  DEFAULT_AXIS_3D_SURFACE_SUBDIVISION_LEVELS
-} from '../beam/generate-axis-beam-geometry';
-import { createReferenceSurfaceSampler } from '../reference-surface/catmull-clark/sample-surface';
+import { AXIS_BEAM_UV_SAMPLE_STEP } from '../beam/generate-axis-beam-geometry';
+import { createReferenceSurfaceSampler } from '../reference-surface/sample-surface';
 import { getAxisStackGroups } from './stack-group';
 
 export const get2DVisualisation = (axis: AxisType, referenceSurface: ReferenceSurfaceBase): AxisLine[] =>
@@ -25,9 +22,7 @@ export const patternUvToSurfaceGridUv = (uv: Vector2, { dX, dY, n, m }: Referenc
   new Vector2(uv.x / dX + n * 0.5, uv.y / dY + m * 0.5);
 
 export const get3DVisualisation = (axis: AxisType, referenceSurface: ReferenceSurface): Vector3[][] => {
-  const sampler = createReferenceSurfaceSampler(referenceSurface, {
-    subdivisionLevels: DEFAULT_AXIS_3D_SURFACE_SUBDIVISION_LEVELS
-  });
+  const sampler = createReferenceSurfaceSampler(referenceSurface);
   const pos = new Vector3();
   const nor = new Vector3();
   const lines2d = get2DVisualisation(axis, referenceSurface).map(

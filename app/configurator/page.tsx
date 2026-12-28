@@ -1,14 +1,16 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
+import { SceneBoundary } from '@/components/SceneBoundary';
 import { GridShellScene } from '@/components/GridShellScene';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import { Vector3 } from 'three';
+import { isBeamDesignTooLarge } from '@/lib/components/logic/beam/estimate-beam-size';
 import {
   absoluteToControlPointDeltas,
-  emptyControlPointDeltas,
+  resizeControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
@@ -16,12 +18,15 @@ import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
 import { ViewSettingsUI } from '@/components/ui/configurator/ViewSettings';
 import { ConfiguratorPanel } from '@/components/ui/configurator/ConfiguratorPanel';
 import { ZoomToExtentsButton } from '@/components/ui/configurator/ZoomToExtentsButton';
+import { SceneMessage } from '@/components/ui/configurator/SceneMessage';
 import { BeamSettings } from '@/components/ui/configurator/BeamSettings';
+import { PointToolbar } from '@/components/ui/configurator/PointToolbar';
+import { useR3FStore } from '@/store/r3f-store';
 import { ControlPointSettings } from '@/components/ui/configurator/ControlPointSettings';
 import {
   createDefaultConfiguratorState,
   encodeConfiguratorState,
-  resolveConfiguratorStateFromEncoded,
+  loadConfiguratorState,
   type ConfiguratorState
 } from '@/components/ui/state-string/densing-state';
 
@@ -45,7 +50,6 @@ const applyConfiguratorState = (
 };
 
 function ConfiguratorPageContent() {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [initialState] = useState(createDefaultConfiguratorState);
@@ -55,14 +59,19 @@ function ConfiguratorPageContent() {
   const [beam, setBeamType] = useState(initialState.beam);
   const [viewSettings, setViewSettings] = useState(initialState.viewSettings);
   const [urlHydrated, setUrlHydrated] = useState(false);
+  /** After a broken link: the state shown in its place. The URL is kept until this is edited. */
+  const [unreadableLinkState, setUnreadableLinkState] = useState<string | null>(null);
   const [cameraFitKey, setCameraFitKey] = useState(0);
   const [pdfExportKey, setPdfExportKey] = useState(0);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
 
-  const controlPoints = useMemo(
-    () => resolveControlPoints(referenceSurfaceBase, controlPointDeltas),
+  /** One object per actual change: every piece of scene geometry is rebuilt when its identity changes. */
+  const referenceSurface = useMemo(
+    () => ({ ...referenceSurfaceBase, controlPoints: resolveControlPoints(referenceSurfaceBase, controlPointDeltas) }),
     [referenceSurfaceBase, controlPointDeltas]
   );
+
+  const tooLarge = isBeamDesignTooLarge(axisType, referenceSurfaceBase, beam);
 
   const configuratorState = useMemo<ConfiguratorState>(
     () => ({ axisType, referenceSurfaceBase, controlPointDeltas, beam, viewSettings }),
@@ -84,7 +93,8 @@ function ConfiguratorPageContent() {
   }, [encodedState, pathname]);
 
   useEffect(() => {
-    const loaded = resolveConfiguratorStateFromEncoded(searchParams.get('state'));
+    const { state: loaded, readable } = loadConfiguratorState(searchParams.get('state'));
+    setUnreadableLinkState(readable ? null : encodeConfiguratorState(loaded));
     applyConfiguratorState(loaded, {
       setAxisType,
       setReferenceSurfaceBase,
@@ -98,31 +108,32 @@ function ConfiguratorPageContent() {
   }, []);
 
   useEffect(() => {
-    if (!urlHydrated || !encodedState) return;
+    if (!urlHydrated || !encodedState || encodedState === unreadableLinkState) return;
+    setUnreadableLinkState(null);
     const id = window.setTimeout(() => {
-      if (searchParams.get('state') === encodedState) return;
-      router.replace(`${pathname}?state=${encodeURIComponent(encodedState)}`, { scroll: false });
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('state') === encodedState) return;
+      url.searchParams.set('state', encodedState);
+      window.history.replaceState(null, '', url);
     }, URL_SYNC_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
-  }, [urlHydrated, encodedState, pathname, router, searchParams]);
+  }, [urlHydrated, encodedState, unreadableLinkState]);
 
   useEffect(() => {
     if (!urlHydrated || !encodedState) return;
     const onPopState = () => {
       const encoded = new URLSearchParams(window.location.search).get('state');
       if (!encoded || encoded === encodedState) return;
-      try {
-        applyConfiguratorState(resolveConfiguratorStateFromEncoded(encoded), {
-          setAxisType,
-          setReferenceSurfaceBase,
-          setControlPointDeltas,
-          setBeamType,
-          setViewSettings
-        });
-        requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
-      } catch (e) {
-        console.error('Failed to load configurator state from URL:', e);
-      }
+      const { state: loaded, readable } = loadConfiguratorState(encoded);
+      setUnreadableLinkState(readable ? null : encodeConfiguratorState(loaded));
+      applyConfiguratorState(loaded, {
+        setAxisType,
+        setReferenceSurfaceBase,
+        setControlPointDeltas,
+        setBeamType,
+        setViewSettings
+      });
+      requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -130,43 +141,64 @@ function ConfiguratorPageContent() {
 
   const onPdfExportComplete = useCallback(() => setIsPdfExporting(false), []);
 
+  const onControlPointsChange = useCallback(
+    (positions: Vector3[]) => setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions)),
+    [referenceSurfaceBase]
+  );
+
   const onReferenceSurfaceBaseChange = useCallback(
     (referenceSurface: ReferenceSurfaceBase) => {
       setReferenceSurfaceBase(referenceSurface);
-      setControlPointDeltas(emptyControlPointDeltas(referenceSurface));
+      useR3FStore.getState().setSelectedControlPoint(null);
+      setControlPointDeltas((deltas) => resizeControlPointDeltas(referenceSurfaceBase, referenceSurface, deltas));
     },
-    [setReferenceSurfaceBase]
+    [referenceSurfaceBase]
   );
 
   return (
-    <div className="w-full h-screen relative overflow-hidden">
+    <div className="w-full h-dvh relative overflow-hidden">
       {/* Shell overlay uses world XZ origin as pattern center — matches centered makeControlGrid footprint. */}
-      <GridShellScene
-        referenceSurface={{ ...referenceSurfaceBase, controlPoints }}
-        axisType={axisType}
-        beam={beam}
-        viewSettings={viewSettings}
-        cameraFitKey={cameraFitKey}
-        configuratorState={configuratorState}
-        shareUrl={shareUrl}
-        pdfExportKey={pdfExportKey}
-        isPdfExporting={isPdfExporting}
-        onPdfExportComplete={onPdfExportComplete}
-        onControlPointsChange={(positions: Vector3[]) => {
-          setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions));
-        }}
-      />
+      <SceneBoundary>
+        <GridShellScene
+          referenceSurface={referenceSurface}
+          axisType={axisType}
+          beam={beam}
+          viewSettings={viewSettings}
+          hideBeams={tooLarge}
+          cameraFitKey={cameraFitKey}
+          configuratorState={configuratorState}
+          shareUrl={shareUrl}
+          pdfExportKey={pdfExportKey}
+          isPdfExporting={isPdfExporting}
+          onPdfExportComplete={onPdfExportComplete}
+          onControlPointsChange={onControlPointsChange}
+        />
+      </SceneBoundary>
+
+      <PointToolbar positions={referenceSurface.controlPoints} onChange={onControlPointsChange} />
+
+      {unreadableLinkState !== null && (
+        <SceneMessage>This link could not be read, so you are seeing the default design. It may be incomplete.</SceneMessage>
+      )}
+
+      {tooLarge && (
+        <SceneMessage>Too many beams to draw. Increase the pattern&apos;s global size, or use a smaller grid.</SceneMessage>
+      )}
 
       <ZoomToExtentsButton onClick={() => setCameraFitKey((k) => k + 1)} />
 
       <ConfiguratorPanel
         shareUrl={shareUrl}
         pdfExporting={isPdfExporting}
-        onDownloadPdf={() => {
-          if (isPdfExporting) return;
-          setIsPdfExporting(true);
-          setPdfExportKey((k) => k + 1);
-        }}
+        onDownloadPdf={
+          tooLarge
+            ? undefined
+            : () => {
+                if (isPdfExporting) return;
+                setIsPdfExporting(true);
+                setPdfExportKey((k) => k + 1);
+              }
+        }
         sections={[
           { id: 'axis', content: <AxisSettings axis={axisType} setAxis={setAxisType} /> },
           {
@@ -192,7 +224,7 @@ function ConfiguratorPageContent() {
 
 export default function SimpleGridShellPage() {
   return (
-    <Suspense fallback={<div className="w-full h-screen bg-[#1a1a1a]" />}>
+    <Suspense fallback={<div className="w-full h-dvh bg-[#1a1a1a]" />}>
       <ConfiguratorPageContent />
     </Suspense>
   );

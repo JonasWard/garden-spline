@@ -13,9 +13,6 @@ import { formatConfiguratorSettingsRows } from '@/lib/components/logic/export/fo
 import { resolveFullShareUrl } from '@/lib/components/logic/export/share-url';
 import { structureDimensionsFromBox } from '@/lib/components/logic/export/structure-dimensions';
 
-const EXPORT_WIDTH = 1200;
-const EXPORT_HEIGHT = 900;
-
 export type ConfiguratorPdfCaptureProps = {
   pdfExportKey: number;
   boundaryBox: Box3;
@@ -75,10 +72,7 @@ export const ConfiguratorPdfCapture: React.FC<ConfiguratorPdfCaptureProps> = ({
         await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
         if (cancelled) return;
 
-        const views = captureOrthographicViews(gl, scene, box, {
-          width: EXPORT_WIDTH,
-          height: EXPORT_HEIGHT
-        });
+        const views = captureOrthographicViews(gl, scene, box);
         const dimensions = structureDimensionsFromBox(box);
         const beamCount = countBeams(state.axisType, state.referenceSurfaceBase, state.beam);
         await downloadConfiguratorPdf({

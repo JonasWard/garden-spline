@@ -1,4 +1,4 @@
-import type { OrthographicViewCaptures } from './capture-orthographic-views';
+import { CAPTURE_SIZE, type OrthographicViewCaptures } from './capture-orthographic-views';
 import { generateShareQrDataUrl } from './generate-share-qr';
 import { formatMeters, type StructureDimensions } from './structure-dimensions';
 import type { SettingsTableRow } from './format-settings-table';
@@ -31,7 +31,7 @@ export const downloadConfiguratorPdf = async (input: ConfiguratorPdfInput): Prom
   if (qrDataUrl) {
     doc.addImage(qrDataUrl, 'PNG', pageW - margin - qrSize, y - 2, qrSize, qrSize);
     doc.setFontSize(7);
-    doc.text('Scan to open', pageW - margin - qrSize, y + qrSize + 1, {
+    doc.text('Scan to open', pageW - margin - qrSize / 2, y + qrSize + 1, {
       maxWidth: qrSize,
       align: 'center'
     });
@@ -72,8 +72,9 @@ export const downloadConfiguratorPdf = async (input: ConfiguratorPdfInput): Prom
 
   const gap = 4;
   const colW = (pageW - margin * 2 - gap * 2) / 3;
-  const imgH = 48;
-  const rowTop = y;
+  const imgH = (colW * CAPTURE_SIZE.height) / CAPTURE_SIZE.width;
+  /** Below the QR code and its caption, which are taller than a short address. */
+  const rowTop = Math.max(y, qrDataUrl ? margin + qrSize + 6 : 0);
 
   for (let i = 0; i < viewsSpec.length; i++) {
     const { id, title, dims } = viewsSpec[i]!;
