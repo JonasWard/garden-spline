@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
+import { SceneBoundary } from '@/components/SceneBoundary';
 import { GridShellScene } from '@/components/GridShellScene';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import { Vector3 } from 'three';
@@ -157,20 +158,22 @@ function ConfiguratorPageContent() {
   return (
     <div className="w-full h-dvh relative overflow-hidden">
       {/* Shell overlay uses world XZ origin as pattern center — matches centered makeControlGrid footprint. */}
-      <GridShellScene
-        referenceSurface={referenceSurface}
-        axisType={axisType}
-        beam={beam}
-        viewSettings={viewSettings}
-        hideBeams={tooLarge}
-        cameraFitKey={cameraFitKey}
-        configuratorState={configuratorState}
-        shareUrl={shareUrl}
-        pdfExportKey={pdfExportKey}
-        isPdfExporting={isPdfExporting}
-        onPdfExportComplete={onPdfExportComplete}
-        onControlPointsChange={onControlPointsChange}
-      />
+      <SceneBoundary>
+        <GridShellScene
+          referenceSurface={referenceSurface}
+          axisType={axisType}
+          beam={beam}
+          viewSettings={viewSettings}
+          hideBeams={tooLarge}
+          cameraFitKey={cameraFitKey}
+          configuratorState={configuratorState}
+          shareUrl={shareUrl}
+          pdfExportKey={pdfExportKey}
+          isPdfExporting={isPdfExporting}
+          onPdfExportComplete={onPdfExportComplete}
+          onControlPointsChange={onControlPointsChange}
+        />
+      </SceneBoundary>
 
       <PointToolbar positions={referenceSurface.controlPoints} onChange={onControlPointsChange} />
 
