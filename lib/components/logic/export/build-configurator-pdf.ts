@@ -31,7 +31,7 @@ export const downloadConfiguratorPdf = async (input: ConfiguratorPdfInput): Prom
   if (qrDataUrl) {
     doc.addImage(qrDataUrl, 'PNG', pageW - margin - qrSize, y - 2, qrSize, qrSize);
     doc.setFontSize(7);
-    doc.text('Scan to open', pageW - margin - qrSize, y + qrSize + 1, {
+    doc.text('Scan to open', pageW - margin - qrSize / 2, y + qrSize + 1, {
       maxWidth: qrSize,
       align: 'center'
     });
