@@ -4,6 +4,8 @@ import { parseNumericInput } from './numeric-value';
 
 export const NumericInput: React.FC<{
   isInteger?: boolean;
+  /** Typed values are rounded to this many decimals. */
+  decimals?: number;
   min?: number;
   max?: number;
   step?: number;
@@ -16,7 +18,7 @@ export const NumericInput: React.FC<{
   onFocus?: () => void;
   /** Return `false` to skip commit on blur (e.g. Escape). */
   onBlur?: () => boolean | void;
-}> = ({ value, onChange, inputRef, step = 1, isInteger = false, label, ariaLabel, min, max, onFocus, onBlur }) => {
+}> = ({ value, onChange, inputRef, step = 1, isInteger = false, decimals, label, ariaLabel, min, max, onFocus, onBlur }) => {
   const [internalValue, setInternalValue] = useState<string>(value.toString());
 
   useEffect(() => {
@@ -25,14 +27,14 @@ export const NumericInput: React.FC<{
 
   /** Reports only real changes, so passing through a field never triggers a reset. */
   const commit = () => {
-    const parsed = parseNumericInput(internalValue, { min, max, isInteger });
+    const parsed = parseNumericInput(internalValue, { min, max, isInteger, decimals });
     setInternalValue((parsed ?? value).toString());
     if (parsed !== null && parsed !== value) onChange(parsed);
   };
 
   /** The browser's stepper buttons only produce a click; half-typed text is left alone. */
   const commitStepper = () => {
-    if (parseNumericInput(internalValue, { min, max, isInteger }) !== null) commit();
+    if (parseNumericInput(internalValue, { min, max, isInteger, decimals }) !== null) commit();
   };
 
   return (

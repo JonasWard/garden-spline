@@ -36,23 +36,24 @@ const ShapeFields: React.FC<{ shape: ShapeType; setShape: (next: ShapeType) => v
   return (
     <div className="grid grid-cols-2 gap-2">
       <NumericInput
+        {...CENTIMETRES}
         {...SHAPE_HEIGHT_MIN_MAX}
         step={0.1}
         label="Height (m)"
         value={shape.height}
-        onChange={(v) => {
-          const height = toCentimetres(v);
-          setShape('opening' in shape ? { ...shape, height, opening: Math.min(shape.opening, height) } : { ...shape, height });
-        }}
+        onChange={(height) =>
+          setShape('opening' in shape ? { ...shape, height, opening: Math.min(shape.opening, height) } : { ...shape, height })
+        }
       />
       {'opening' in shape && (
         <NumericInput
+          {...CENTIMETRES}
           min={SHAPE_OPENING_MIN_MAX.min}
           max={shape.height}
           step={0.1}
           label="Opening (m)"
           value={shape.opening}
-          onChange={(v) => setShape({ ...shape, opening: toCentimetres(v) })}
+          onChange={(opening) => setShape({ ...shape, opening })}
         />
       )}
       {shape.type === 'wave' && (
@@ -69,10 +70,9 @@ const ShapeFields: React.FC<{ shape: ShapeType; setShape: (next: ShapeType) => v
 };
 
 const MAX_DIVISIONS = 12;
-const sizeLimits = { min: 0.01, max: 120, step: 0.05 };
-
 /** Links store sizes in whole centimetres. */
-const toCentimetres = (v: number) => Number(v.toFixed(2));
+const CENTIMETRES = { decimals: 2 };
+const sizeLimits = { ...CENTIMETRES, min: 0.01, max: 120, step: 0.05 };
 
 export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> = ({
   referenceSurface: surface,
@@ -100,13 +100,13 @@ export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> =
         {...sizeLimits}
         label="Width (m)"
         value={getWidth(surface)}
-        onChange={(width) => setReferenceSurface({ ...surface, dX: getSpacing(toCentimetres(width), surface.n) })}
+        onChange={(width) => setReferenceSurface({ ...surface, dX: getSpacing(width, surface.n) })}
       />
       <NumericInput
         {...sizeLimits}
         label="Depth (m)"
         value={getDepth(surface)}
-        onChange={(depth) => setReferenceSurface({ ...surface, dY: getSpacing(toCentimetres(depth), surface.m) })}
+        onChange={(depth) => setReferenceSurface({ ...surface, dY: getSpacing(depth, surface.m) })}
       />
       <NumericInput
         min={getMinimumDivisions(shape).n}
