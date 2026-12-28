@@ -1,32 +1,14 @@
-import { Box3 } from 'three';
+import type { Box3, BufferGeometry } from 'three';
 
 import { computeDividedFaceEdgesBoundingBox } from '../reference-surface/renderer';
-import type { BeamType } from '../../types/beam';
 import type { ReferenceSurface } from '../../types/reference-surface';
 
-/** Isotropic padding around divided-face-edge bounds for beam extent. */
-export const expandBoundingBoxForBeam = (box: Box3, beam: BeamType): void => {
-  if (beam.type === 'stack' && beam.up) {
-    box.expandByScalar(beam.count * beam.height);
-    return;
-  }
-  box.expandByScalar(beam.height * 0.5);
-};
-
-/**
- * Content boundary in local Z-up space: divided face edges plus beam padding
- * (half height for inline; `count × height` for stack, including stack-up from surface).
- */
-export const computeConfiguratorBoundaryBox = (
-  surface: ReferenceSurface,
-  beam: BeamType
-): Box3 => {
+/** Everything drawn of the structure, in local Z-up space: the grid lines and the beams as built. */
+export const computeConfiguratorBoundaryBox = (surface: ReferenceSurface, beams: BufferGeometry | null): Box3 => {
   const box = computeDividedFaceEdgesBoundingBox(surface);
-
-  if (box.isEmpty()) {
-    for (const p of surface.controlPoints) box.expandByPoint(p);
+  if (beams?.getAttribute('position')) {
+    beams.computeBoundingBox();
+    box.union(beams.boundingBox!);
   }
-
-  expandBoundingBoxForBeam(box, beam);
   return box;
 };

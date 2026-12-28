@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { AxisType } from '@/lib/components/types/axis';
 import type { BeamType } from '@/lib/components/types/beam';
 import { ReferenceSurface } from '@/lib/components/types/reference-surface';
@@ -18,6 +18,7 @@ import { ConfiguratorPdfCapture } from './export/ConfiguratorPdfCapture';
 import { SceneEnvironment } from './geometry/SceneEnvironment';
 import { SceneSky } from './geometry/SceneSky';
 import { OrbitControls } from '@react-three/drei';
+import { buildAxisBeamBufferGeometry } from '@/lib/components/logic/beam/renderer';
 import { computeConfiguratorBoundaryBox } from '@/lib/components/logic/view/configurator-boundary-bounds';
 import { geometryGroundLayoutFromBox } from '@/lib/components/logic/view/geometry-ground';
 import { CONFIGURATOR_WORLD_MATRIX } from '@/lib/components/logic/view/fit-camera-to-box';
@@ -60,9 +61,15 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
   const showControlPoints = useR3FStore((s) => s.showControlPoints);
   const orbitControlsRef = useRef<OrbitControlsImpl>(null);
 
+  const beamGeometry = useMemo(
+    () => (hideBeams ? null : buildAxisBeamBufferGeometry(axisType, referenceSurface, beam)),
+    [hideBeams, axisType, referenceSurface, beam]
+  );
+  useLayoutEffect(() => () => beamGeometry?.dispose(), [beamGeometry]);
+
   const boundaryBox = useMemo(
-    () => computeConfiguratorBoundaryBox(referenceSurface, beam),
-    [referenceSurface, beam]
+    () => computeConfiguratorBoundaryBox(referenceSurface, beamGeometry),
+    [referenceSurface, beamGeometry]
   );
   const groundLayout = useMemo(() => geometryGroundLayoutFromBox(boundaryBox), [boundaryBox]);
 
@@ -119,9 +126,7 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
         {!isPdfExporting && !hideBeams && viewSettings.showAxis3d && (
           <AxisRender3d axis={axisType} referenceSurface={referenceSurface} />
         )}
-        {!hideBeams && (isPdfExporting || viewSettings.showBeam) && (
-          <BeamRender axis={axisType} referenceSurface={referenceSurface} beam={beam} />
-        )}
+        {beamGeometry && (isPdfExporting || viewSettings.showBeam) && <BeamRender geometry={beamGeometry} />}
         {!isPdfExporting && viewSettings.showReferenceSurfaceVisualisation && (
           <ReferenceGeometry referenceSurface={referenceSurface} showWireframe={viewSettings.showWireframe} />
         )}
