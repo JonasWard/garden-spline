@@ -1,4 +1,4 @@
-import { footPlace, isInside, type MatPlan, readShell, type Shell } from './genes';
+import { footPlace, isInside, type MatPlan, readShell, readTower, type Shell, type TowerPlan } from './genes';
 
 /** Distance between laths (m). */
 export const LATH_SPACING = 0.5;
@@ -77,7 +77,14 @@ export class Mats {
   readonly lattice: number[] = [];
   /** How many laths there are around every crossing, from {@link OPENEST} to 1 (dense). */
   readonly density: number[] = [];
-  readonly plans: MatPlan[];
+  /** Share of the bend limit from which laths of each mat are doubled. */
+  readonly doubleFrom: (number | null)[];
+  /**
+   * Rings that hold a tower at its waist and top, each with its crossings in order. It also
+   * grips the rows above and below, or a single row would give way; `pull` says where everything is drawn to. Height
+   * is left free.
+   */
+  readonly rings: { crossings: number[]; pull: Map<number, [number, number]> }[] = [];
   /** Corners of the squares between laths, for telling where one mat meets another. */
   readonly squares: [number, number, number, number][] = [];
   steps = 0;
@@ -93,8 +100,15 @@ export class Mats {
   constructor(shell: Shell) {
     this.garden = shell.garden;
     const start: number[] = [];
-    this.plans = readShell(shell);
-    this.plans.forEach((plan, m) => this.layOut(plan, m, start));
+    if (shell.tower) {
+      const plan = readTower(shell.mats[0]!);
+      this.doubleFrom = [plan.doubleFrom];
+      this.rollUp(plan, start);
+    } else {
+      const plans = readShell(shell);
+      this.doubleFrom = plans.map((plan) => plan.doubleFrom);
+      plans.forEach((plan, m) => this.layOut(plan, m, start));
+    }
     this.position = Float64Array.from(start);
     this.velocity = new Float64Array(start.length);
     this.before = new Float64Array(start.length);
@@ -173,6 +187,81 @@ export class Mats {
     }
   }
 
+  /** A mat rolled into a tube, with its laths running diagonally so that it can widen and narrow. */
+  private rollUp(plan: TowerPlan, start: number[]) {
+    const { around, tall, turn } = plan;
+    /** Width of one diamond; two rows are as high as it is wide while the laths cross at right angles. */
+    const width = LATH_SPACING * Math.SQRT2;
+    const radius = (around * width) / (2 * Math.PI);
+    const places: { s: number; j: number; angle: number; t: number }[] = [];
+    const index = new Map<number, number>();
+    const key = (s: number, j: number) => j * 1000 + ((s + 4 * around) % (2 * around));
+    for (let j = 0; j <= tall; j++) {
+      for (let s = j % 2; s < 2 * around; s += 2) {
+        const angle = (s / around) * Math.PI;
+        const t = j / tall;
+        // Feet keep some width, so that every one has crossings on the ground.
+        const arch = plan.arch * Math.max(0, (Math.abs(Math.sin((plan.feet * (angle - turn)) / 2)) ** 0.8 - 0.55) / 0.45);
+        const petal = plan.petal * (1 - Math.abs(Math.cos((plan.petals * (angle - turn)) / 2)) ** 1.2);
+        if (t < arch || t > 1 - petal) continue;
+        index.set(key(s, j), places.length);
+        places.push({ s, j, angle, t });
+      }
+    }
+    const at = (s: number, j: number) => index.get(key(s, j));
+    const modulo = (value: number) => (value + 2 * around) % around;
+
+    places.forEach(({ s, j, angle, t }, k) => {
+      const next = [at(s + 1, j + 1), at(s - 1, j + 1)] as const;
+      const previous = [at(s - 1, j - 1), at(s + 1, j - 1)] as const;
+      const opposite = at(s, j + 2);
+      this.neighbours.push([next[0], previous[0], next[1], previous[1]]);
+      this.matOf.push(0);
+      this.lattice.push(modulo((s + j) / 2), modulo((s - j) / 2));
+      const wave = plan.rhythm.strength * 0.45 * Math.cos(t * Math.PI * plan.rhythm.waves);
+      this.density.push(
+        plan.rhythm.strength === 0 ? 0.6 : Math.max(OPENEST, Math.min(1, 0.75 - plan.rhythm.openness * 0.5 + wave))
+      );
+      if (next[0] !== undefined && next[1] !== undefined && opposite !== undefined) this.squares.push([k, next[0], opposite, next[1]]);
+      for (const layer of [0, 1] as const) {
+        if (next[layer] === undefined) continue;
+        this.laths.push(k, next[layer]);
+        this.layer.push(layer);
+        if (previous[layer] !== undefined) this.bends.push(previous[layer], k, next[layer]);
+      }
+      const height = (j * width) / 2;
+      start.push(Math.cos(angle) * radius, Math.sin(angle) * radius, groundHeight(this.garden, 0, 0) + height);
+      if (j > 1) return;
+      const [x, y] = [Math.cos(angle) * radius * plan.base, Math.sin(angle) * radius * plan.base];
+      this.held.set(k, [x, y, groundHeight(this.garden, x, y) + height * 0.8]);
+      if (j === 0) this.feet.push(k);
+    });
+
+    const ring = (row: number, share: number, lean: number) => {
+      const pull = new Map<number, [number, number]>();
+      places.forEach(({ j, angle }, k) => {
+        if (Math.abs(j - row) > 1 || this.held.has(k)) return;
+        pull.set(k, [plan.lean[0] * lean + Math.cos(angle) * radius * share, plan.lean[1] * lean + Math.sin(angle) * radius * share]);
+      });
+      this.rings.push({ crossings: places.flatMap(({ j }, k) => (j === row ? [k] : [])), pull });
+    };
+    ring(Math.round(plan.waistAt * tall), plan.waist, 0.5);
+    ring(Math.floor((1 - plan.petal) * tall) - 1, plan.top, 1);
+  }
+
+  /** Draws the crossings on each ring towards their place around it. */
+  private tighten() {
+    const P = this.position;
+    for (const { pull } of this.rings) {
+      pull.forEach(([x, y], k) => {
+        const [dx, dy] = [x - P[3 * k]!, y - P[3 * k + 1]!];
+        const share = Math.min(1, FASTEST_PUSH / (Math.hypot(dx, dy) || 1));
+        P[3 * k]! += dx * share;
+        P[3 * k + 1]! += dy * share;
+      });
+    }
+  }
+
   /** Later mats lie on top of earlier ones: crossings that come too close, or are already below, are moved apart. */
   private separate() {
     const { position: P, normal, free, matOf } = this;
@@ -241,6 +330,7 @@ export class Mats {
       }
     }
     this.separate();
+    this.tighten();
     for (let round = 0; round < ROUNDS; round++) {
       for (let n = 0; n < bends.length; n += 3) {
         const a = bends[n]!;
@@ -350,12 +440,25 @@ export class Mats {
     return new Set(this.matOf).size === [...held.values()].filter((count) => count >= 4).length;
   }
 
+  /** Smallest radius of a ring as a share of its largest; the least round one counts. */
+  get roundness(): number {
+    const P = this.position;
+    return Math.min(
+      1,
+      ...this.rings.map(({ crossings }) => {
+        const [x, y] = [0, 1].map((c) => crossings.reduce((sum, k) => sum + P[3 * k + c]!, 0) / crossings.length);
+        const radii = crossings.map((k) => Math.hypot(P[3 * k]! - x!, P[3 * k + 1]! - y!));
+        return Math.min(...radii) / Math.max(...radii);
+      })
+    );
+  }
+
   /**
    * Raised, at rest, tall enough to stand under, with no lath stretched and no mat floating or passing
    * through another.
    */
   get works(): boolean {
-    return this.lengthError < 0.04 && this.speed < 0.012 && this.height > 1.7 && this.stands && this.crossings === 0;
+    return this.lengthError < 0.04 && this.speed < 0.012 && this.height > 1.7 && this.stands && this.roundness > 0.75 && this.crossings === 0;
   }
 }
 

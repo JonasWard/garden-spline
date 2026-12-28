@@ -46,15 +46,24 @@
   font-weight: 700;
 }
 
-.breeder-gardens {
+.breeder-gardens,
+.breeder-families {
   position: absolute;
   top: calc(0.75rem + env(safe-area-inset-top));
-  left: calc(0.75rem + env(safe-area-inset-left));
   display: flex;
   gap: 0.25rem;
 }
 
-.breeder-gardens button {
+.breeder-gardens {
+  left: calc(0.75rem + env(safe-area-inset-left));
+}
+
+.breeder-families {
+  right: calc(0.75rem + env(safe-area-inset-right));
+}
+
+.breeder-gardens button,
+.breeder-families button {
   background: rgb(38 48 31 / 0.8);
 }
 
@@ -134,6 +143,19 @@
 }
 
 @media (max-width: 760px) {
+  /* Below the shell, where there is only grass; at the top they would cover a tower. */
+  .breeder-gardens,
+  .breeder-families {
+    top: auto;
+    bottom: 0.5rem;
+  }
+
+  .breeder-families {
+    right: auto;
+    bottom: 3.5rem;
+    left: calc(0.75rem + env(safe-area-inset-left));
+  }
+
   .breeder-relatives {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

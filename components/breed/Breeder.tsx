@@ -31,10 +31,16 @@ const readFavourites = (): Favourite[] => {
   }
 };
 
-const pictureDistance = (mats: Mats): number => {
+/** Families that "Surprise me" can choose from. */
+const FAMILIES = ['Mats', 'Towers', 'Both'] as const;
+type Family = (typeof FAMILIES)[number];
+
+/** Distance and height to look from, so that both wide and tall shells fill the view. */
+const viewOf = (mats: Mats): { distance: number; height: number } => {
   let far = 0;
   for (let k = 0; k < mats.position.length; k += 3) far = Math.max(far, Math.hypot(mats.position[k]!, mats.position[k + 1]!));
-  return far * 1.75 + 2;
+  const { height } = mats;
+  return { distance: Math.max(far * 1.75 + 2, height * 1.75 + 4), height: Math.max(1, height * 0.42) };
 };
 
 export const Breeder: React.FC = () => {
@@ -42,7 +48,8 @@ export const Breeder: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [relatives, setRelatives] = useState<(Relative | null)[]>(() => Array.from({ length: RELATIVES }, () => null));
   const [favourites, setFavourites] = useState<Favourite[]>([]);
-  const [current, setCurrent] = useState<{ code: string; garden: number } | null>(null);
+  const [current, setCurrent] = useState<{ code: string; garden: number; tower: boolean } | null>(null);
+  const [family, setFamily] = useState<Family>('Both');
   const [wild, setWild] = useState(0.8);
   const [showBends, setShowBends] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -62,6 +69,7 @@ export const Breeder: React.FC = () => {
     turn: -1.15,
     tilt: 0.2,
     distance: 18,
+    height: 1,
     drifting: true
   });
   live.current.wild = wild;
@@ -90,9 +98,9 @@ export const Breeder: React.FC = () => {
       const code = toCode(shell);
       Object.assign(state, { parent: shell, partner, mats: mats ?? new Mats(shell), dirty: true });
       if (!mats) for (let n = 0; n < STEPS * 0.75; n++) state.mats!.step();
-      state.distance = pictureDistance(state.mats!);
+      Object.assign(state, viewOf(state.mats!));
       if (remember) window.history.pushState(null, '', `?shell=${code}`);
-      setCurrent({ code, garden: shell.garden });
+      setCurrent({ code, garden: shell.garden, tower: shell.tower });
       breed();
     },
     [breed]
@@ -100,9 +108,10 @@ export const Breeder: React.FC = () => {
 
   /** Random shells until one can be bent. */
   const surprise = useCallback(
-    (garden?: number) => {
+    (family: Family, garden?: number) => {
       for (;;) {
-        const shell = randomShell(Math.random, garden);
+        const tower = family === 'Towers' || (family === 'Both' && Math.random() < 0.5);
+        const shell = randomShell(Math.random, garden, tower);
         const mats = new Mats(shell);
         while (mats.steps < STEPS) mats.step();
         mats.measure();
@@ -149,7 +158,8 @@ export const Breeder: React.FC = () => {
       const shell = fromCode(code)!;
       const mats = settled(shell, position);
       small.show(mats, false);
-      small.look(-1.05, 0.3, pictureDistance(mats) * 0.86);
+      const { distance, height } = viewOf(mats);
+      small.look(-1.05, shell.tower ? 0.14 : 0.3, { distance: distance * (shell.tower ? 0.95 : 0.86), height });
       small.render();
       const picture = small.renderer.domElement.toDataURL('image/jpeg', 0.85);
       setRelatives((all) => all.map((relative, slot) => (slot === job.slot ? { shell, mats, picture } : relative)));
@@ -169,7 +179,8 @@ export const Breeder: React.FC = () => {
       if (state.dirty) large.show(mats, state.showBends);
       if (state.dirty || state.drifting) {
         // On a tall, narrow screen the shell needs more distance to fit across.
-        large.look(state.turn, state.tilt, state.distance * Math.max(1, 1.25 / large.camera.aspect));
+        const distance = state.distance * Math.max(1, 1.25 / large.camera.aspect);
+        large.look(state.turn, state.tilt, { distance, height: state.height });
         large.render();
       }
       state.dirty = false;
@@ -265,10 +276,25 @@ export const Breeder: React.FC = () => {
             </button>
           ))}
         </div>
+        <div className="breeder-families" role="group" aria-label="Surprise me with">
+          {FAMILIES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={family === name}
+              onClick={() => {
+                setFamily(name);
+                surprise(name, current?.garden);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="breeder-bar">
-        <button type="button" className="is-main" onClick={() => surprise(current?.garden)}>
+        <button type="button" className="is-main" onClick={() => surprise(family, current?.garden)}>
           Surprise me
         </button>
         <button type="button" onClick={() => window.history.back()}>
@@ -338,7 +364,8 @@ export const Breeder: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={code === current?.code}
+                disabled={code === current?.code || fromCode(code)?.tower !== current?.tower}
+                title="Mix with the shell on screen. Mats mix with mats, towers with towers."
                 onClick={() => live.current.parent && open(live.current.parent, { mats: live.current.mats!, remember: false, partner: fromCode(code) })}
               >
                 Cross

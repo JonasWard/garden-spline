@@ -53,7 +53,7 @@ describe('genes', () => {
   });
 
   test('a child takes every gene from one of its parents, and some from both', () => {
-    const [a, b] = [0, 63].map((value) => ({ garden: 0, mats: [new Array<number>(MAT_LENGTH).fill(value)] })) as [Shell, Shell];
+    const [a, b] = [0, 63].map((value) => ({ garden: 0, tower: false, mats: [new Array<number>(MAT_LENGTH).fill(value)] })) as [Shell, Shell];
     let mixed = 0;
     for (let n = 0; n < 50; n++) {
       const child = cross(a, b, random).mats[0]!;
@@ -110,7 +110,7 @@ describe('lath pattern', () => {
   const many = Array.from({ length: 60 }, () => new Mats(randomShell(random)));
 
   test('an even pattern shows every lath once', () => {
-    const even = many.filter(({ plans }) => plans.every((plan) => plan.rhythm.strength === 0));
+    const even = many.filter(({ density }) => density.every((d) => d === 0.6));
     expect(even.length).toBeGreaterThan(5);
     for (const mats of even) expect(visibleLaths(mats).length).toBe(mats.laths.length / 2);
   });
@@ -143,10 +143,47 @@ describe('lath pattern', () => {
       for (const { from, to, layer } of visibleLaths(mats)) {
         if (layer < 2) continue;
         doubled++;
-        const { doubleFrom } = mats.plans[mats.matOf[from[0]]!]!;
+        const doubleFrom = mats.doubleFrom[mats.matOf[from[0]]!];
         expect(Math.max(mats.bend[from[0]]!, mats.bend[to[0]]!)).toBeGreaterThan(doubleFrom! * TIGHT_BEND);
       }
     }
     expect(doubled).toBeGreaterThan(20);
   });
+});
+
+describe('towers', () => {
+  const random = seeded(5);
+  const shells = Array.from({ length: 24 }, () => randomShell(random, undefined, true));
+  const raised = shells.map(raise);
+
+  test('most of them work, and many are really tall', () => {
+    // About four in five; the others stretch a lath or squeeze a ring oval.
+    expect(raised.filter((tower) => tower.works).length).toBeGreaterThan(14);
+    expect(raised.filter((tower) => tower.height > 6).length).toBeGreaterThan(8);
+  });
+
+  test('they are shared, changed and crossed like mats', () => {
+    for (const [n, shell] of shells.entries()) {
+      expect(fromCode(toCode(shell))).toEqual(shell);
+      const child = cross(shell, shells[(n + 1) % shells.length]!, random);
+      for (const relative of [mutate(shell, 1, random), child]) {
+        expect(relative.tower).toBe(true);
+        expect(fromCode(toCode(relative))).toEqual(relative);
+      }
+    }
+  });
+
+  test('rings are closed and nearly round', () => {
+    for (const { works, rings, roundness } of raised) {
+      expect(rings.length).toBe(2);
+      for (const { crossings } of rings) expect(crossings.length).toBeGreaterThanOrEqual(16);
+      if (works) expect(roundness).toBeGreaterThan(0.75);
+    }
+  });
+});
+
+test('shells kept before there were towers still open', () => {
+  const kept = fromCode('BHzg4MW59MGLWdR05Q4Q-pae4bEa9tBrg_Rr9')!;
+  expect([kept.garden, kept.tower, kept.mats.length]).toEqual([1, false, 1]);
+  expect(raise(kept).works).toBe(true);
 });

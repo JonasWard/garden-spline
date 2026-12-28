@@ -1,8 +1,8 @@
 /**
- * A shell is one garden and one to three mats. Every mat is a row of numbers from 0 to 63, so changing, crossing and
- * sharing shells works on plain rows, whatever a number stands for. {@link readMat} gives them their meaning.
+ * A shell is one garden and one to three mats, or one tower: a mat rolled into a tube. Every one is a row of numbers
+ * from 0 to 63, so changing, crossing and sharing works on plain rows, whatever a number stands for.
  */
-export type Shell = { garden: number; mats: number[][] };
+export type Shell = { garden: number; tower: boolean; mats: number[][] };
 
 export const GARDENS = ['Flat', 'Slope', 'Hollow'] as const;
 
@@ -14,6 +14,12 @@ const GENES = [
 ] as const;
 type Gene = (typeof GENES)[number];
 export const MAT_LENGTH = GENES.length + FEET * 2;
+const TOWER_GENES = [
+  'around', 'tall', 'base', 'waist', 'waistAt', 'top', 'leanX', 'leanY', 'feet', 'arch', 'petals', 'petal', 'turn', 'rhythm', 'openness', 'doubling'
+] as const;
+type TowerGene = (typeof TOWER_GENES)[number];
+const rowLength = (tower: boolean) => (tower ? TOWER_GENES.length : MAT_LENGTH);
+
 /** Turning past the end arrives at the start again. */
 const AROUND: Gene[] = ['turn', 'grain'];
 
@@ -129,37 +135,85 @@ export const readShell = ({ mats }: Shell): MatPlan[] => {
   return plans;
 };
 
+/** A tube of diagonal laths. Radii are shares of its radius at rest; towards 1.4 the laths would lie flat. */
+export type TowerPlan = {
+  /** Laths in each direction, always even. */
+  around: number;
+  /** Rows of crossings from bottom to top. */
+  tall: number;
+  base: number;
+  waist: number;
+  waistAt: number;
+  top: number;
+  lean: [number, number];
+  feet: number;
+  /** How far the openings between the feet, and between the petals at the top, reach as shares of the height. */
+  arch: number;
+  petals: number;
+  petal: number;
+  turn: number;
+  rhythm: { strength: number; waves: number; openness: number };
+  doubleFrom: number | null;
+};
+
+export const readTower = (row: number[]): TowerPlan => {
+  const part = (gene: TowerGene) => row[TOWER_GENES.indexOf(gene)]! / 63;
+  const between = (gene: TowerGene, low: number, high: number) => low + part(gene) * (high - low);
+  /** Zero for part of the range, so plain edges and upright towers are common. */
+  const sometimes = (gene: TowerGene, from: number, high: number) => Math.max(0, between(gene, from, high));
+  const lean = (gene: TowerGene) => Math.sign(part(gene) - 0.5) * Math.max(0, Math.abs(between(gene, -1, 1)) - 0.5) * 4;
+  return {
+    around: 2 * Math.round(between('around', 8, 15)),
+    tall: Math.round(between('tall', 12, 24)),
+    base: between('base', 0.4, 1.2),
+    waist: between('waist', 0.3, 0.9),
+    waistAt: between('waistAt', 0.45, 0.72),
+    top: between('top', 0.25, 1.36),
+    lean: [lean('leanX'), lean('leanY')],
+    feet: Math.round(between('feet', 2, 6)),
+    arch: sometimes('arch', -0.12, 0.4),
+    petals: Math.round(between('petals', 2, 7)),
+    petal: sometimes('petal', -0.18, 0.42),
+    turn: part('turn') * 2 * Math.PI,
+    rhythm: { strength: sometimes('rhythm', -0.5, 1), waves: between('rhythm', 0.6, 3), openness: part('openness') },
+    doubleFrom: part('doubling') > 0.45 ? between('doubling', 1.6, 0.5) : null
+  };
+};
+
 const pick = (random: Random, count: number) => Math.min(Math.floor(random() * count), count - 1);
 
-export const randomShell = (random: Random, garden = pick(random, GARDENS.length)): Shell => {
-  const count = [1, 1, 1, 2, 3][pick(random, 5)]!;
-  return { garden, mats: Array.from({ length: count }, () => Array.from({ length: MAT_LENGTH }, () => pick(random, 64))) };
+export const randomShell = (random: Random, garden = pick(random, GARDENS.length), tower = false): Shell => {
+  const count = tower ? 1 : [1, 1, 1, 2, 3][pick(random, 5)]!;
+  const row = () => Array.from({ length: rowLength(tower) }, () => pick(random, 64));
+  return { garden, tower, mats: Array.from({ length: count }, row) };
 };
 
 /** A relative: `wild` from 0 (nearly the same) to about 1.5. */
-export const mutate = ({ garden, mats }: Shell, wild: number, random: Random): Shell => {
+export const mutate = ({ garden, tower, mats }: Shell, wild: number, random: Random): Shell => {
   const next = mats.map((row) =>
     row.map((value, i) => {
       if (random() > 0.25 + wild * 0.4) return value;
       const moved = Math.round(value + (random() + random() - 1) * 40 * wild);
-      return AROUND.includes(GENES[i]!) ? (moved + 128) % 64 : Math.max(0, Math.min(63, moved));
+      const turns = tower ? TOWER_GENES[i] === 'turn' : AROUND.includes(GENES[i]!);
+      return turns ? (moved + 128) % 64 : Math.max(0, Math.min(63, moved));
     })
   );
-  if (random() < wild * 0.2) {
+  if (!tower && random() < wild * 0.2) {
     if (next.length < 3 && random() < 0.6) {
       const sister = [...next[pick(random, next.length)]!];
       for (const gene of ['direction', 'distance', 'turn'] as const) sister[GENES.indexOf(gene)] = pick(random, 64);
       next.push(sister);
     } else if (next.length > 1) next.pop();
   }
-  return { garden, mats: next };
+  return { garden, tower, mats: next };
 };
 
-/** A child of two shells: runs of genes from one or the other, so whole features are passed on. */
+/** A child of two shells of the same family: runs of genes from one or the other, so whole features are passed on. */
 export const cross = (a: Shell, b: Shell, random: Random): Shell => {
   const count = (random() < 0.5 ? a : b).mats.length;
   return {
     garden: a.garden,
+    tower: a.tower,
     mats: Array.from({ length: count }, (_, m) => {
       const parents = [a, b].map(({ mats }) => mats[m % mats.length]!);
       let from = pick(random, 2);
@@ -173,12 +227,17 @@ export const cross = (a: Shell, b: Shell, random: Random): Shell => {
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
-export const toCode = ({ garden, mats }: Shell): string => [garden, ...mats.flat()].map((v) => LETTERS[v]).join('');
+/** The first letter tells the garden and, from the fourth on, that a tower follows. */
+export const toCode = ({ garden, tower, mats }: Shell): string =>
+  [garden + (tower ? GARDENS.length : 0), ...mats.flat()].map((v) => LETTERS[v]).join('');
 
 export const fromCode = (code: string | null): Shell | null => {
   if (!code) return null;
-  const [garden, ...genes] = [...code].map((letter) => LETTERS.indexOf(letter));
-  const count = genes.length / MAT_LENGTH;
-  if (genes.includes(-1) || !GARDENS[garden!] || ![1, 2, 3].includes(count)) return null;
-  return { garden: garden!, mats: Array.from({ length: count }, (_, m) => genes.slice(m * MAT_LENGTH, (m + 1) * MAT_LENGTH)) };
+  const [first, ...genes] = [...code].map((letter) => LETTERS.indexOf(letter));
+  const tower = first! >= GARDENS.length;
+  const garden = first! - (tower ? GARDENS.length : 0);
+  const length = rowLength(tower);
+  const count = genes.length / length;
+  if (genes.includes(-1) || !GARDENS[garden] || !(tower ? [1] : [1, 2, 3]).includes(count)) return null;
+  return { garden, tower, mats: Array.from({ length: count }, (_, m) => genes.slice(m * length, (m + 1) * length)) };
 };

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 
-import { visibleLaths } from './laths';
+import { RING, visibleLaths } from './laths';
 import { groundHeight, type Mats, TIGHT_BEND } from './mat';
 
 const WOOD = [new THREE.Color('#e8b56c'), new THREE.Color('#ffdfa6')] as const;
+const RING_WOOD = new THREE.Color('#8a4b2a');
 const TIGHT = new THREE.Color('#f07a24');
 const TOO_TIGHT = new THREE.Color('#d1232a');
 const MAX_LATHS = 9000;
 /** Height of each layer above or below the middle of the shell (m). */
-const LAYERS = [-0.022, 0.022, 0.066, 0.11];
+const LAYERS = [-0.022, 0.022, 0.066, 0.11, -0.07];
 const FIELD = 90;
 
 /** Repeatable scatter, so the garden looks the same on every visit. */
@@ -203,7 +204,8 @@ export class GardenScene {
       matrix.makeBasis(along.multiplyScalar(length + 0.05), side.multiplyScalar(0.095), up.multiplyScalar(0.04)).setPosition(a);
       this.laths.setMatrixAt(n, matrix);
       const bent = showBends ? Math.max(bend[p]!, bend[q]!) / TIGHT_BEND : 0;
-      colour.copy(bent > 1.5 ? TOO_TIGHT : bent > 1 ? TIGHT : WOOD[(layer % 2) as 0 | 1]);
+      if (layer === RING) colour.copy(RING_WOOD);
+      else colour.copy(bent > 1.5 ? TOO_TIGHT : bent > 1 ? TIGHT : WOOD[(layer % 2) as 0 | 1]);
       this.laths.setColorAt(n, colour);
     }
     this.laths.count = count;
@@ -224,8 +226,8 @@ export class GardenScene {
   }
 
   /** Looks at the shell from a direction, near enough to fill the view. */
-  look(turn: number, tilt: number, distance: number) {
-    const target = new THREE.Vector3(0, 0, 1);
+  look(turn: number, tilt: number, { distance, height }: { distance: number; height: number }) {
+    const target = new THREE.Vector3(0, 0, height);
     const eye = new THREE.Vector3(Math.cos(turn) * Math.cos(tilt), Math.sin(turn) * Math.cos(tilt), Math.sin(tilt));
     this.camera.position.copy(target).addScaledVector(eye, distance);
     this.camera.lookAt(target);

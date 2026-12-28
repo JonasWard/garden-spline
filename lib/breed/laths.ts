@@ -5,9 +5,11 @@ export type Piece = {
   /** Two crossings for each end; the same one twice where the piece starts at a crossing. */
   from: readonly [number, number];
   to: readonly [number, number];
-  /** 0 and 1 are the two crossing layers; 2 and 3 lie on top of them where laths are doubled. */
+  /** 0 and 1 are the two crossing layers; 2 and 3 lie on top of them where laths are doubled. {@link RING} holds a tower. */
   layer: number;
 };
+
+export const RING = 4;
 
 /** Density from which a lath is there: every second always, the others where it is dense enough. */
 const appearsAt = (line: number): number => (line % 2 === 0 ? 0 : 0.5);
@@ -19,7 +21,7 @@ const EXTRA = 0.78;
  * where it gathers. Laths along an edge always stay, so the outline is never broken.
  */
 export const visibleLaths = (mats: Mats): Piece[] => {
-  const { laths, layer, lattice, density, squares, bend, matOf, plans } = mats;
+  const { laths, layer, lattice, density, squares, bend, matOf, doubleFrom, rings } = mats;
   const pieces: Piece[] = [];
   const besides = new Map<number, number>();
   const pair = (a: number, b: number) => Math.min(a, b) * 100_000 + Math.max(a, b);
@@ -32,7 +34,7 @@ export const visibleLaths = (mats: Mats): Piece[] => {
 
   /** Doubling follows the finished shape, so it appears when the shell has come to rest. */
   const isDoubled = (a: number, b: number): boolean => {
-    const from = plans[matOf[a]!]!.doubleFrom;
+    const from = doubleFrom[matOf[a]!]!;
     return from !== null && mats.steps >= STEPS && Math.max(bend[a]!, bend[b]!) > from * TIGHT_BEND;
   };
 
@@ -47,6 +49,12 @@ export const visibleLaths = (mats: Mats): Piece[] => {
   for (const [corner, right, opposite, front] of squares) {
     if (Math.min(density[corner]!, density[right]!, density[opposite]!, density[front]!) < EXTRA) continue;
     pieces.push({ from: [corner, front], to: [right, opposite], layer: 0 }, { from: [corner, right], to: [front, opposite], layer: 1 });
+  }
+  for (const { crossings } of rings) {
+    crossings.forEach((a, n) => {
+      const b = crossings[(n + 1) % crossings.length]!;
+      pieces.push({ from: [a, a], to: [b, b], layer: RING });
+    });
   }
   return pieces;
 };
