@@ -19,6 +19,10 @@ describe('configurator link state', () => {
     expect(decodeConfiguratorState(encodeConfiguratorState(state))).toEqual(state);
   });
 
+  test('decoded values carry no rounding noise', () => {
+    expect(createDefaultConfiguratorState().beam.height).toBe(0.03);
+  });
+
   test('version 2 links open with the same design', () => {
     expect(decodeConfiguratorState(V2_DEFAULT)).toEqual(createDefaultConfiguratorState());
   });

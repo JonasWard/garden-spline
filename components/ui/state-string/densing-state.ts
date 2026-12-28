@@ -167,6 +167,12 @@ const normalizeDenseVersion = (dense: DenseConfiguratorState): DenseConfigurator
   return dense;
 };
 
+/** Removes decoding noise such as 0.030000000000000002; every stored value has at most three decimals. */
+const roundValues = <T extends object>(values: T): T =>
+  Object.fromEntries(
+    Object.entries(values).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(3)) : v])
+  ) as T;
+
 export const denseToConfiguratorState = (dense: DenseConfiguratorState): ConfiguratorState => {
   const normalized = normalizeDenseVersion(dense);
   if (normalized.version !== CONFIGURATOR_STATE_VERSION) {
@@ -176,10 +182,10 @@ export const denseToConfiguratorState = (dense: DenseConfiguratorState): Configu
   }
   assertControlPointDeltaCount(normalized.referenceSurfaceBase, normalized.controlPointDeltas);
   return {
-    axisType: normalized.axisType,
-    referenceSurfaceBase: normalized.referenceSurfaceBase,
+    axisType: roundValues(normalized.axisType),
+    referenceSurfaceBase: roundValues(normalized.referenceSurfaceBase),
     controlPointDeltas: normalizeDenseDeltas(normalized.controlPointDeltas),
-    beam: normalized.beam,
+    beam: roundValues(normalized.beam),
     viewSettings: normalized.viewSettings
   };
 };
