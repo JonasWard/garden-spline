@@ -13,8 +13,7 @@ export {
   get2DVisualisationByOrderSlot,
   getAxisStackGroups,
   getSlotsPerStackLayer,
-  getStackBeamNormalOffset,
-  groupBaseAxisRaysByStackOrder
+  getStackBeamNormalOffset
 } from './stack-group';
 
 /** Pattern x → grid `u` (columns, `n` spans); pattern y → grid `v` (rows, `m` spans). */
