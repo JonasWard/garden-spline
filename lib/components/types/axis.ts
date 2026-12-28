@@ -1,7 +1,14 @@
 import { Vector2 } from 'three';
 
+/** Whole pattern repeats over the surface; `along` is chosen for the most regular cells when `null`. */
+export type PatternFit = { across: number; along: number | null };
+
+export const PATTERN_FIT_MIN_MAX = { min: 1, max: 200 };
+
 type AxisBase = {
+  /** Repeat size in metres; not used while `fit` is set. */
   globalSize: number;
+  fit?: PatternFit | null;
 };
 
 export type TriType = AxisBase & {
@@ -49,11 +56,9 @@ export const DEFAULT_AXIS_BASES = {
 export type AxisLine = [Vector2, Vector2];
 export type AxisRay = { origin: Vector2; direction: Vector2; spacingDirection: Vector2 };
 
-/** One base axis ray with its in-stack slot and populated UV segments. */
+/** One base axis ray reduced to its in-stack slot and its lines on the surface. */
 export type AxisStackGroup = {
   /** Position along the normal within one stack layer (`STACK_BEAM_ORDER[rayIndex]`). */
   orderInStack: number;
-  rayIndex: number;
-  ray: AxisRay;
   lines: AxisLine[];
 };

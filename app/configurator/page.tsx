@@ -10,9 +10,13 @@ import { Vector3 } from 'three';
 import { isBeamDesignTooLarge } from '@/lib/components/logic/beam/estimate-beam-size';
 import {
   absoluteToControlPointDeltas,
-  resizeControlPointDeltas,
+  type ControlPointDeltas,
+  emptyControlPointDeltas,
+  refitControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
+import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
+import { getMinimumDivisions, type ShapeType } from '@/lib/components/types/shape';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
 import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
 import { ViewSettingsUI } from '@/components/ui/configurator/ViewSettings';
@@ -37,6 +41,7 @@ const applyConfiguratorState = (
   setters: {
     setAxisType: (v: ConfiguratorState['axisType']) => void;
     setReferenceSurfaceBase: (v: ConfiguratorState['referenceSurfaceBase']) => void;
+    setShape: (v: ConfiguratorState['shape']) => void;
     setControlPointDeltas: (v: ConfiguratorState['controlPointDeltas']) => void;
     setBeamType: (v: ConfiguratorState['beam']) => void;
     setViewSettings: (v: ConfiguratorState['viewSettings']) => void;
@@ -44,10 +49,14 @@ const applyConfiguratorState = (
 ) => {
   setters.setAxisType(loaded.axisType);
   setters.setReferenceSurfaceBase(loaded.referenceSurfaceBase);
+  setters.setShape(loaded.shape);
   setters.setControlPointDeltas(loaded.controlPointDeltas);
   setters.setBeamType(loaded.beam);
   setters.setViewSettings(loaded.viewSettings);
 };
+
+type SavedMoves = { base: ReferenceSurfaceBase; deltas: ControlPointDeltas };
+type PerShape<T> = Partial<Record<ShapeType['type'], T>>;
 
 function ConfiguratorPageContent() {
   const pathname = usePathname();
@@ -55,7 +64,12 @@ function ConfiguratorPageContent() {
   const [initialState] = useState(createDefaultConfiguratorState);
   const [axisType, setAxisType] = useState(initialState.axisType);
   const [referenceSurfaceBase, setReferenceSurfaceBase] = useState(initialState.referenceSurfaceBase);
+  const [shape, setShape] = useState(initialState.shape);
   const [controlPointDeltas, setControlPointDeltas] = useState(initialState.controlPointDeltas);
+  /** What each shape was like when another one was chosen, so returning to it brings everything back. */
+  const [leftShapes, setLeftShapes] = useState<PerShape<SavedMoves & { shape: ShapeType }>>({});
+  /** Moves taken off by "Reset moved points", until they are brought back. */
+  const [resetMoves, setResetMoves] = useState<PerShape<SavedMoves>>({});
   const [beam, setBeamType] = useState(initialState.beam);
   const [viewSettings, setViewSettings] = useState(initialState.viewSettings);
   const [urlHydrated, setUrlHydrated] = useState(false);
@@ -67,15 +81,18 @@ function ConfiguratorPageContent() {
 
   /** One object per actual change: every piece of scene geometry is rebuilt when its identity changes. */
   const referenceSurface = useMemo(
-    () => ({ ...referenceSurfaceBase, controlPoints: resolveControlPoints(referenceSurfaceBase, controlPointDeltas) }),
-    [referenceSurfaceBase, controlPointDeltas]
+    () => ({
+      ...referenceSurfaceBase,
+      controlPoints: resolveControlPoints(referenceSurfaceBase, shape, controlPointDeltas)
+    }),
+    [referenceSurfaceBase, shape, controlPointDeltas]
   );
 
   const tooLarge = isBeamDesignTooLarge(axisType, referenceSurfaceBase, beam);
 
   const configuratorState = useMemo<ConfiguratorState>(
-    () => ({ axisType, referenceSurfaceBase, controlPointDeltas, beam, viewSettings }),
-    [axisType, referenceSurfaceBase, controlPointDeltas, beam, viewSettings]
+    () => ({ axisType, referenceSurfaceBase, shape, controlPointDeltas, beam, viewSettings }),
+    [axisType, referenceSurfaceBase, shape, controlPointDeltas, beam, viewSettings]
   );
 
   const encodedState = useMemo(() => {
@@ -98,6 +115,7 @@ function ConfiguratorPageContent() {
     applyConfiguratorState(loaded, {
       setAxisType,
       setReferenceSurfaceBase,
+      setShape,
       setControlPointDeltas,
       setBeamType,
       setViewSettings
@@ -129,10 +147,14 @@ function ConfiguratorPageContent() {
       applyConfiguratorState(loaded, {
         setAxisType,
         setReferenceSurfaceBase,
+        setShape,
         setControlPointDeltas,
         setBeamType,
         setViewSettings
       });
+      // They belong to the design that was open before.
+      setLeftShapes({});
+      setResetMoves({});
       requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
     };
     window.addEventListener('popstate', onPopState);
@@ -142,18 +164,71 @@ function ConfiguratorPageContent() {
   const onPdfExportComplete = useCallback(() => setIsPdfExporting(false), []);
 
   const onControlPointsChange = useCallback(
-    (positions: Vector3[]) => setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions)),
-    [referenceSurfaceBase]
+    (positions: Vector3[]) =>
+      setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, shape, positions)),
+    [referenceSurfaceBase, shape]
+  );
+
+  /** Applies a size and number of divisions together with moves made on `from`. */
+  const applySurface = useCallback((next: ReferenceSurfaceBase, { base: from, deltas }: SavedMoves) => {
+    setReferenceSurfaceBase(next);
+    if (next.n === from.n && next.m === from.m) {
+      setControlPointDeltas(deltas);
+      return;
+    }
+    setControlPointDeltas(refitControlPointDeltas(from, next, deltas));
+    useR3FStore.getState().setSelectedControlPoint(null);
+  }, []);
+
+  const currentMoves = useMemo<SavedMoves>(
+    () => ({ base: referenceSurfaceBase, deltas: controlPointDeltas }),
+    [referenceSurfaceBase, controlPointDeltas]
   );
 
   const onReferenceSurfaceBaseChange = useCallback(
-    (referenceSurface: ReferenceSurfaceBase) => {
-      setReferenceSurfaceBase(referenceSurface);
-      useR3FStore.getState().setSelectedControlPoint(null);
-      setControlPointDeltas((deltas) => resizeControlPointDeltas(referenceSurfaceBase, referenceSurface, deltas));
+    ({ n, m, dX, dY }: ReferenceSurfaceBase) => {
+      // The spacing still belongs to the current divisions; their product is the size to keep.
+      const width = getWidth({ ...referenceSurfaceBase, dX });
+      const depth = getDepth({ ...referenceSurfaceBase, dY });
+      applySurface({ n, m, dX: getSpacing(width, n), dY: getSpacing(depth, m) }, currentMoves);
     },
-    [referenceSurfaceBase]
+    [referenceSurfaceBase, currentMoves, applySurface]
   );
+
+  const onShapeChange = useCallback(
+    (requested: ShapeType) => {
+      const switched = requested.type !== shape.type;
+      const left = switched ? leftShapes[requested.type] : undefined;
+      const next = left?.shape ?? requested;
+
+      // A shape comes back on its own divisions, so its moves are exactly as they were; the size stays as it is now.
+      const wanted = left?.base ?? referenceSurfaceBase;
+      const min = getMinimumDivisions(next);
+      const [n, m] = [Math.max(wanted.n, min.n), Math.max(wanted.m, min.m)];
+      const base = {
+        n,
+        m,
+        dX: getSpacing(getWidth(referenceSurfaceBase), n),
+        dY: getSpacing(getDepth(referenceSurfaceBase), m)
+      };
+
+      if (switched) {
+        setLeftShapes((all) => ({ ...all, [shape.type]: { ...currentMoves, shape } }));
+        useR3FStore.getState().setSelectedControlPoint(null);
+      }
+      applySurface(base, left ?? (switched ? { base, deltas: emptyControlPointDeltas(base) } : currentMoves));
+      setShape(next);
+    },
+    [referenceSurfaceBase, shape, leftShapes, currentMoves, applySurface]
+  );
+
+  const hasMoves = controlPointDeltas.some((d) => d !== null);
+  const movesToRestore = hasMoves ? undefined : resetMoves[shape.type];
+
+  const onResetMoves = () => {
+    setResetMoves((all) => ({ ...all, [shape.type]: currentMoves }));
+    setControlPointDeltas(emptyControlPointDeltas(referenceSurfaceBase));
+  };
 
   return (
     <div className="w-full h-dvh relative overflow-hidden">
@@ -182,7 +257,7 @@ function ConfiguratorPageContent() {
       )}
 
       {tooLarge && (
-        <SceneMessage>Too many beams to draw. Increase the pattern&apos;s global size, or use a smaller grid.</SceneMessage>
+        <SceneMessage>Too many beams to draw. Use larger or fewer pattern repeats, or a smaller surface.</SceneMessage>
       )}
 
       <ZoomToExtentsButton onClick={() => setCameraFitKey((k) => k + 1)} />
@@ -200,13 +275,19 @@ function ConfiguratorPageContent() {
               }
         }
         sections={[
-          { id: 'axis', content: <AxisSettings axis={axisType} setAxis={setAxisType} /> },
+          { id: 'axis', content: <AxisSettings axis={axisType} setAxis={setAxisType} surface={referenceSurface} /> },
           {
             id: 'surface',
             content: (
               <ReferenceSurfaceSettings
                 referenceSurface={referenceSurfaceBase}
                 setReferenceSurface={onReferenceSurfaceBaseChange}
+                shape={shape}
+                setShape={onShapeChange}
+                onResetMoves={hasMoves ? onResetMoves : undefined}
+                onRestoreMoves={
+                  movesToRestore ? () => applySurface(referenceSurfaceBase, movesToRestore) : undefined
+                }
               />
             )
           },

@@ -5,6 +5,20 @@ import { FiniteLine2D } from '../geometry/line2d';
 const getUVRange = ({ m, n, dX, dY }: ReferenceSurfaceBase = DEFAULT_SURFACE_BASE): Vector2 =>
   new Vector2(dX * n, dY * m);
 
+/** Overall size of the untouched grid (m), free of rounding noise. */
+export const getWidth = ({ n, dX }: ReferenceSurfaceBase): number => Number((n * dX).toFixed(4));
+export const getDepth = ({ m, dY }: ReferenceSurfaceBase): number => Number((m * dY).toFixed(4));
+
+/**
+ * Spacing for an overall size. Whole centimetres come back exactly (3.3 / 3 is 1.1, not 1.0999999999999999): whether
+ * a lath on the edge is drawn can depend on the last digit, and published links must not change.
+ */
+export const getSpacing = (size: number, divisions: number): number => {
+  const spacing = size / divisions;
+  const centimetres = Number(spacing.toFixed(2));
+  return Math.abs(spacing - centimetres) < 1e-9 ? centimetres : spacing;
+};
+
 const getUVDiagonal = (referenceSurface: ReferenceSurfaceBase): Vector2 => getUVRange(referenceSurface);
 
 export const getUVBottomLeft = (referenceSurface: ReferenceSurfaceBase): Vector2 =>

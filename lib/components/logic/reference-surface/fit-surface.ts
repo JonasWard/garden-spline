@@ -1,0 +1,30 @@
+import { Vector3 } from 'three';
+
+import type { ReferenceSurfaceBase } from '../../types/reference-surface';
+
+/** Control points of the spline through `targets`: ends stay, and `(P₋₁ + 4P + P₊₁) / 6` equals each target between. */
+const fitLine = (targets: Vector3[]): Vector3[] => {
+  const last = targets.length - 1;
+  const points = targets.map((p) => p.clone());
+  if (last < 2) return points;
+
+  // Thomas algorithm for the constant 1-4-1 system of the inner points
+  const factor: number[] = [0];
+  for (let i = 1; i < last; i++) {
+    const pivot = 4 - factor[i - 1]!;
+    factor.push(1 / pivot);
+    const rhs = targets[i]!.clone().multiplyScalar(6).sub(points[i - 1]!);
+    if (i === last - 1) rhs.sub(targets[last]!);
+    points[i]!.copy(rhs.divideScalar(pivot));
+  }
+  for (let i = last - 2; i > 0; i--) points[i]!.addScaledVector(points[i + 1]!, -factor[i]!);
+  return points;
+};
+
+/** Control points of the surface that passes through `targets`, one per grid place, row by row. */
+export const fitControlPoints = ({ n, m }: Pick<ReferenceSurfaceBase, 'n' | 'm'>, targets: Vector3[]): Vector3[] => {
+  const columns = n + 1;
+  const rows = Array.from({ length: m + 1 }, (_, j) => fitLine(targets.slice(j * columns, (j + 1) * columns)));
+  const fitted = Array.from({ length: columns }, (_, i) => fitLine(rows.map((row) => row[i]!)));
+  return targets.map((_, k) => fitted[k % columns]![Math.floor(k / columns)]!);
+};

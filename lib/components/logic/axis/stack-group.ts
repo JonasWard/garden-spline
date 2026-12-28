@@ -1,23 +1,8 @@
-import type { AxisRay, AxisStackGroup, AxisType } from '../../types/axis';
+import type { AxisLine, AxisStackGroup, AxisType } from '../../types/axis';
 import type { ReferenceSurfaceBase } from '../../types/reference-surface';
-import { getBaseAxisRays, STACK_BEAM_ORDER } from './base-compute';
+import { STACK_BEAM_ORDER } from './base-compute';
+import { getPatternLayout } from './pattern-layout';
 import { populateUVBox } from './populate-uv-box';
-
-/** Pairs each base ray with its in-stack slot from {@link STACK_BEAM_ORDER}. */
-export function groupBaseAxisRaysByStackOrder(axis: AxisType): {
-  ray: AxisRay;
-  rayIndex: number;
-  orderInStack: number;
-}[] {
-  const rays = getBaseAxisRays(axis);
-  const order = STACK_BEAM_ORDER[axis.type];
-  if (order.length !== rays.length) {
-    throw new Error(
-      `STACK_BEAM_ORDER.${axis.type} length ${order.length} does not match base ray count ${rays.length}`
-    );
-  }
-  return rays.map((ray, rayIndex) => ({ ray, rayIndex, orderInStack: order[rayIndex]! }));
-}
 
 /** Number of normal-offset slots within one stack layer (max order + 1). */
 export function getSlotsPerStackLayer(axis: AxisType): number {
@@ -37,13 +22,13 @@ export function getStackBeamNormalOffset(
   return up ? offset : -offset;
 }
 
-/** Base axis rays and populated UV segments, each tagged with its in-stack slot. */
+/** Lines of every base axis ray on the flat surface (m), each tagged with its in-stack slot. */
 export function getAxisStackGroups(axis: AxisType, referenceSurface: ReferenceSurfaceBase): AxisStackGroup[] {
-  return groupBaseAxisRaysByStackOrder(axis).map(({ ray, rayIndex, orderInStack }) => ({
-    orderInStack,
-    rayIndex,
-    ray,
-    lines: populateUVBox(ray, referenceSurface)
+  const { rays, area, scale, edgeRule } = getPatternLayout(axis, referenceSurface);
+  const order = STACK_BEAM_ORDER[axis.type];
+  return rays.map((ray, rayIndex) => ({
+    orderInStack: order[rayIndex]!,
+    lines: populateUVBox(ray, area, edgeRule).map(([start, end]): AxisLine => [start.multiply(scale), end.multiply(scale)])
   }));
 }
 
