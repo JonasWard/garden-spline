@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
 import { SceneBoundary } from '@/components/SceneBoundary';
@@ -14,6 +14,7 @@ import {
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
 import { withDivisions } from '@/lib/components/logic/reference-surface/base-compute';
+import { getGuides, moveGuide } from '@/lib/components/logic/reference-surface/guides';
 import { getShapeControlPoints } from '@/lib/components/logic/reference-surface/shapes';
 import type { ShapeType } from '@/lib/components/types/shape';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
@@ -147,11 +148,24 @@ function ConfiguratorPageContent() {
 
   const onPdfExportComplete = useCallback(() => setIsPdfExporting(false), []);
 
-  const onControlPointsChange = useCallback(
-    (positions: Vector3[]) =>
-      setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions)),
-    [referenceSurfaceBase]
-  );
+  const handles = useR3FStore((s) => s.handles);
+  const mirrorGuides = useR3FStore((s) => s.mirrorGuides);
+  const guides = useMemo(() => getGuides(referenceSurface), [referenceSurface]);
+  const handlePositions = { off: null, guides, points: referenceSurface.controlPoints }[handles];
+
+  /** The surface a guide drag began on. Every step starts from it, so nothing adds up and cancelling is exact. */
+  const guideStart = useRef({ guides, surface: referenceSurface });
+
+  const onHandlesChange = (positions: Vector3[], from: Vector3[]) => {
+    let points = positions;
+    if (handles === 'guides') {
+      if (guideStart.current.guides !== from) guideStart.current = { guides: from, surface: referenceSurface };
+      const { surface } = guideStart.current;
+      const moved = positions.findIndex((p, i) => !p.equals(from[i]!));
+      points = moved < 0 ? surface.controlPoints : moveGuide(surface, moved, positions[moved]!, mirrorGuides);
+    }
+    setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, points));
+  };
 
   /** Takes the size from `next` as it is, and refits moved points when the divisions change. */
   const applySurface = (next: ReferenceSurfaceBase) => {
@@ -188,11 +202,12 @@ function ConfiguratorPageContent() {
           pdfExportKey={pdfExportKey}
           isPdfExporting={isPdfExporting}
           onPdfExportComplete={onPdfExportComplete}
-          onControlPointsChange={onControlPointsChange}
+          handlePositions={handlePositions}
+          onHandlesChange={onHandlesChange}
         />
       </SceneBoundary>
 
-      <PointToolbar positions={referenceSurface.controlPoints} onChange={onControlPointsChange} />
+      {handlePositions && <PointToolbar positions={handlePositions} onChange={onHandlesChange} />}
 
       {unreadableLinkState !== null && (
         <SceneMessage>This link could not be read, so you are seeing the default design. It may be incomplete.</SceneMessage>
@@ -224,7 +239,6 @@ function ConfiguratorPageContent() {
               <ReferenceSurfaceSettings
                 referenceSurface={referenceSurface}
                 setReferenceSurface={applySurface}
-                setControlPoints={onControlPointsChange}
                 startFrom={onStartFrom}
               />
             )

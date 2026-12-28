@@ -86,7 +86,8 @@ const positionOnAxis = (origin: Vector3, direction: Vector3, ray: Ray): number |
 
 export const ControlPoints: React.FC<{
   positions: Vector3[];
-  onChange: (positions: Vector3[]) => void;
+  /** `from` is the same array for a whole drag; a cancelled drag reports it unchanged. */
+  onChange: (positions: Vector3[], from: Vector3[]) => void;
   /** Report every step of a drag; when false only the final position is reported. */
   live?: boolean;
 }> = ({ positions, onChange, live = true }) => {
@@ -104,7 +105,7 @@ export const ControlPoints: React.FC<{
 
   const [preview, setPreview] = useState<Vector3[] | null>(null);
   const previewRef = useRef<Vector3[] | null>(null);
-  const shown = preview ?? positions;
+  const shown = (live ? null : preview) ?? positions;
 
   const stopListening = useRef<() => void>(() => {});
 
@@ -116,9 +117,9 @@ export const ControlPoints: React.FC<{
       stopListening.current();
       cancelAnimationFrame(frame.current);
       if (keep) {
-        if (previewRef.current) latest.current.onChange(previewRef.current);
+        if (previewRef.current) latest.current.onChange(previewRef.current, d.startPositions);
       } else if (latest.current.live && previewRef.current) {
-        latest.current.onChange(d.startPositions);
+        latest.current.onChange(d.startPositions, d.startPositions);
       }
       previewRef.current = null;
       setPreview(null);
@@ -180,7 +181,7 @@ export const ControlPoints: React.FC<{
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       setPreview(next);
-      if (latest.current.live) latest.current.onChange(next);
+      if (latest.current.live) latest.current.onChange(next, d.startPositions);
     });
   };
 

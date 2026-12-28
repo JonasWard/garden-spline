@@ -35,7 +35,9 @@ export type GridShellSceneProps = {
   viewSettings: ViewSettings;
   /** Leaves out beams and pattern lines, for designs too large to build. */
   hideBeams?: boolean;
-  onControlPointsChange: (positions: Vector3[]) => void;
+  /** Guides or control points to drag, if any. */
+  handlePositions: Vector3[] | null;
+  onHandlesChange: (positions: Vector3[], from: Vector3[]) => void;
   /** Increment after loading configurator state to frame the scene. */
   cameraFitKey?: number;
   configuratorState: ConfiguratorState;
@@ -51,7 +53,8 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
   beam,
   viewSettings,
   hideBeams = false,
-  onControlPointsChange,
+  handlePositions,
+  onHandlesChange,
   cameraFitKey = 0,
   configuratorState,
   shareUrl,
@@ -60,7 +63,6 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
   onPdfExportComplete
 }) => {
   const enableOrbitConrol = useR3FStore((s) => s.enableOrbitConrol);
-  const showControlPoints = useR3FStore((s) => s.showControlPoints);
   /** Phones and tablets have less graphics memory. */
   const shadowResolution = useMediaQuery('(pointer: coarse)') ? 1024 : 2048;
   const orbitControlsRef = useRef<OrbitControlsImpl>(null);
@@ -138,10 +140,10 @@ export const GridShellScene: React.FC<GridShellSceneProps> = ({
         {(isPdfExporting || viewSettings.showDividedFaceEdges) && (
           <DividedFaceEdgesRender referenceSurface={referenceSurface} />
         )}
-        {!isPdfExporting && showControlPoints && (
+        {!isPdfExporting && handlePositions && (
           <ControlPoints
-            positions={referenceSurface.controlPoints}
-            onChange={onControlPointsChange}
+            positions={handlePositions}
+            onChange={onHandlesChange}
             live={estimateBeamSections(axisType, referenceSurface, beam) <= MAX_LIVE_BEAM_SECTIONS}
           />
         )}
