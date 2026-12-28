@@ -1,13 +1,6 @@
-import { clamp, clampInt } from '@/lib/grid-shell/utils';
 import { type Ref, useEffect, useState } from 'react';
 import { LabelWrapper } from './LabelWrapper';
-
-const parseValue = (value: string, min?: number, max?: number, isInteger: boolean = false) => {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  if (min === undefined || max === undefined) return n;
-  return (isInteger ? clampInt : clamp)(n, min, max);
-};
+import { parseNumericInput } from './numeric-value';
 
 export const NumericInput: React.FC<{
   isInteger?: boolean;
@@ -28,10 +21,16 @@ export const NumericInput: React.FC<{
     setInternalValue(value.toString());
   }, [value]);
 
+  /** Reports only real changes, so passing through a field never triggers a reset. */
   const commit = () => {
-    const parsed = parseValue(internalValue, min, max, isInteger);
-    if (parsed !== null) onChange(parsed);
-    else setInternalValue(value.toString());
+    const parsed = parseNumericInput(internalValue, { min, max, isInteger });
+    setInternalValue((parsed ?? value).toString());
+    if (parsed !== null && parsed !== value) onChange(parsed);
+  };
+
+  /** The browser's stepper buttons only produce a click; half-typed text is left alone. */
+  const commitStepper = () => {
+    if (parseNumericInput(internalValue, { min, max, isInteger }) !== null) commit();
   };
 
   return (
@@ -50,11 +49,10 @@ export const NumericInput: React.FC<{
           }
           commit();
         }}
-        onClick={() => commit()}
+        onClick={commitStepper}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            commit();
             (e.target as HTMLInputElement).blur();
           }
         }}

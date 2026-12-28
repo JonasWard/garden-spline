@@ -8,7 +8,7 @@ import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surf
 import { Vector3 } from 'three';
 import {
   absoluteToControlPointDeltas,
-  emptyControlPointDeltas,
+  resizeControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
@@ -133,9 +133,9 @@ function ConfiguratorPageContent() {
   const onReferenceSurfaceBaseChange = useCallback(
     (referenceSurface: ReferenceSurfaceBase) => {
       setReferenceSurfaceBase(referenceSurface);
-      setControlPointDeltas(emptyControlPointDeltas(referenceSurface));
+      setControlPointDeltas((deltas) => resizeControlPointDeltas(referenceSurfaceBase, referenceSurface, deltas));
     },
-    [setReferenceSurfaceBase]
+    [referenceSurfaceBase]
   );
 
   return (
