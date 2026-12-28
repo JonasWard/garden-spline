@@ -1,4 +1,4 @@
-import type { OrthographicViewCaptures } from './capture-orthographic-views';
+import { CAPTURE_SIZE, type OrthographicViewCaptures } from './capture-orthographic-views';
 import { generateShareQrDataUrl } from './generate-share-qr';
 import { formatMeters, type StructureDimensions } from './structure-dimensions';
 import type { SettingsTableRow } from './format-settings-table';
@@ -72,7 +72,7 @@ export const downloadConfiguratorPdf = async (input: ConfiguratorPdfInput): Prom
 
   const gap = 4;
   const colW = (pageW - margin * 2 - gap * 2) / 3;
-  const imgH = 48;
+  const imgH = (colW * CAPTURE_SIZE.height) / CAPTURE_SIZE.width;
   const rowTop = y;
 
   for (let i = 0; i < viewsSpec.length; i++) {
