@@ -10,12 +10,12 @@ import { Vector3 } from 'three';
 import { isBeamDesignTooLarge } from '@/lib/components/logic/beam/estimate-beam-size';
 import {
   absoluteToControlPointDeltas,
-  emptyControlPointDeltas,
   refitControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
 import { withDivisions } from '@/lib/components/logic/reference-surface/base-compute';
-import { getMinimumDivisions, type ShapeType } from '@/lib/components/types/shape';
+import { getShapeControlPoints } from '@/lib/components/logic/reference-surface/shapes';
+import type { ShapeType } from '@/lib/components/types/shape';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
 import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
 import { ViewSettingsUI } from '@/components/ui/configurator/ViewSettings';
@@ -40,7 +40,6 @@ const applyConfiguratorState = (
   setters: {
     setAxisType: (v: ConfiguratorState['axisType']) => void;
     setReferenceSurfaceBase: (v: ConfiguratorState['referenceSurfaceBase']) => void;
-    setShape: (v: ConfiguratorState['shape']) => void;
     setControlPointDeltas: (v: ConfiguratorState['controlPointDeltas']) => void;
     setBeamType: (v: ConfiguratorState['beam']) => void;
     setViewSettings: (v: ConfiguratorState['viewSettings']) => void;
@@ -48,7 +47,6 @@ const applyConfiguratorState = (
 ) => {
   setters.setAxisType(loaded.axisType);
   setters.setReferenceSurfaceBase(loaded.referenceSurfaceBase);
-  setters.setShape(loaded.shape);
   setters.setControlPointDeltas(loaded.controlPointDeltas);
   setters.setBeamType(loaded.beam);
   setters.setViewSettings(loaded.viewSettings);
@@ -60,7 +58,6 @@ function ConfiguratorPageContent() {
   const [initialState] = useState(createDefaultConfiguratorState);
   const [axisType, setAxisType] = useState(initialState.axisType);
   const [referenceSurfaceBase, setReferenceSurfaceBase] = useState(initialState.referenceSurfaceBase);
-  const [shape, setShape] = useState(initialState.shape);
   const [controlPointDeltas, setControlPointDeltas] = useState(initialState.controlPointDeltas);
   const [beam, setBeamType] = useState(initialState.beam);
   const [viewSettings, setViewSettings] = useState(initialState.viewSettings);
@@ -75,16 +72,16 @@ function ConfiguratorPageContent() {
   const referenceSurface = useMemo(
     () => ({
       ...referenceSurfaceBase,
-      controlPoints: resolveControlPoints(referenceSurfaceBase, shape, controlPointDeltas)
+      controlPoints: resolveControlPoints(referenceSurfaceBase, controlPointDeltas)
     }),
-    [referenceSurfaceBase, shape, controlPointDeltas]
+    [referenceSurfaceBase, controlPointDeltas]
   );
 
   const tooLarge = isBeamDesignTooLarge(axisType, referenceSurfaceBase, beam);
 
   const configuratorState = useMemo<ConfiguratorState>(
-    () => ({ axisType, referenceSurfaceBase, shape, controlPointDeltas, beam, viewSettings }),
-    [axisType, referenceSurfaceBase, shape, controlPointDeltas, beam, viewSettings]
+    () => ({ axisType, referenceSurfaceBase, controlPointDeltas, beam, viewSettings }),
+    [axisType, referenceSurfaceBase, controlPointDeltas, beam, viewSettings]
   );
 
   const encodedState = useMemo(() => {
@@ -107,7 +104,6 @@ function ConfiguratorPageContent() {
     applyConfiguratorState(loaded, {
       setAxisType,
       setReferenceSurfaceBase,
-      setShape,
       setControlPointDeltas,
       setBeamType,
       setViewSettings
@@ -139,8 +135,7 @@ function ConfiguratorPageContent() {
       applyConfiguratorState(loaded, {
         setAxisType,
         setReferenceSurfaceBase,
-        setShape,
-        setControlPointDeltas,
+          setControlPointDeltas,
         setBeamType,
         setViewSettings
       });
@@ -154,8 +149,8 @@ function ConfiguratorPageContent() {
 
   const onControlPointsChange = useCallback(
     (positions: Vector3[]) =>
-      setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, shape, positions)),
-    [referenceSurfaceBase, shape]
+      setControlPointDeltas(absoluteToControlPointDeltas(referenceSurfaceBase, positions)),
+    [referenceSurfaceBase]
   );
 
   /** Takes the size from `next` as it is, and refits moved points when the divisions change. */
@@ -166,21 +161,14 @@ function ConfiguratorPageContent() {
     useR3FStore.getState().setSelectedControlPoint(null);
   };
 
-  const onShapeChange = (next: ShapeType) => {
-    const min = getMinimumDivisions(next);
-    const base = withDivisions(
-      referenceSurfaceBase,
-      Math.max(referenceSurfaceBase.n, min.n),
-      Math.max(referenceSurfaceBase.m, min.m)
-    );
-    applySurface(base);
-    setShape(next);
-    if (next.type === shape.type) return;
-
-    // Moves made on one shape make no sense on another. The browser's back button returns to them.
+  /** Replaces all points; the browser's back button returns to the design before. */
+  const onStartFrom = (shape: ShapeType) => {
+    const columns = Math.max(referenceSurfaceBase.n, shape.type === 'wave' ? 4 * shape.count : 4);
+    const base = withDivisions(referenceSurfaceBase, columns, Math.max(referenceSurfaceBase.m, 4));
     window.history.replaceState(null, '', `?state=${encodeURIComponent(encodedState ?? '')}`);
     window.history.pushState(null, '', window.location.href);
-    setControlPointDeltas(emptyControlPointDeltas(base));
+    setReferenceSurfaceBase(base);
+    setControlPointDeltas(absoluteToControlPointDeltas(base, getShapeControlPoints(base, shape)));
     useR3FStore.getState().setSelectedControlPoint(null);
   };
 
@@ -234,10 +222,10 @@ function ConfiguratorPageContent() {
             id: 'surface',
             content: (
               <ReferenceSurfaceSettings
-                referenceSurface={referenceSurfaceBase}
+                referenceSurface={referenceSurface}
                 setReferenceSurface={applySurface}
-                shape={shape}
-                setShape={onShapeChange}
+                setControlPoints={onControlPointsChange}
+                startFrom={onStartFrom}
               />
             )
           },

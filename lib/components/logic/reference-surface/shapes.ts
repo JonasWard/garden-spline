@@ -4,9 +4,7 @@ import type { ReferenceSurfaceBase } from '../../types/reference-surface';
 import type { ShapeType } from '../../types/shape';
 import { getDefaultControlPoints } from './base-compute';
 import { fitControlPoints } from './fit-surface';
-
-/** 0 at both ends and 1 in the middle. */
-const bow = (t: number): number => 4 * t * (1 - t);
+import { bow } from './heights';
 
 /** Height at a place on the surface, `s` across and `t` along, both from 0 to 1. */
 const heightAt = (shape: ShapeType, s: number, t: number): number => {

@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test';
+import { Vector3 } from 'three';
 
 import { emptyControlPointDeltas } from '@/lib/components/logic/reference-surface/control-point-deltas';
-import { DEFAULT_SHAPES, type ShapeType } from '@/lib/components/types/shape';
+import { createReferenceSurfaceSampler } from '@/lib/components/logic/reference-surface/sample-surface';
+import shapeLinks from './fixtures/version-5-shapes.json';
 import {
   createDefaultConfiguratorState,
   decodeConfiguratorState,
   DEFAULT_CONFIGURATOR_STATE,
   encodeConfiguratorState,
-  loadConfiguratorState
+  loadConfiguratorState,
+  resolveControlPoints
 } from './densing-state';
 
 /** The default link as version 2 of the app wrote it. */
@@ -59,18 +62,16 @@ describe('configurator link state', () => {
     }
   });
 
-  test('version 5 links, as first published, open unchanged', () => {
-    const state = decodeConfiguratorState('BYxwgaB9AfOhNgrxoGAJ2zJkAAACMYOmV');
-    expect(state.shape).toEqual({ type: 'dome', height: 3.2, opening: 1.75 });
-    expect(state.axisType).toEqual({ type: 'hex', globalSize: 1, fit: { across: 9, along: null } });
-    expect(state.referenceSurfaceBase).toEqual({ n: 4, m: 5, dX: 10.01 / 4, dY: 2 });
-    expect(state.controlPointDeltas.flatMap((d, i) => (d ? [[i, d]] : []))).toEqual([[5, { x: 0.5, y: -1, z: 12.25 }]]);
-  });
-
-  test('every shape is kept', () => {
-    const base = createDefaultConfiguratorState();
-    const shapes: ShapeType[] = [...Object.values(DEFAULT_SHAPES), { type: 'dome', height: 30, opening: 0 }];
-    for (const shape of shapes) expect(decodeConfiguratorState(encodeConfiguratorState({ ...base, shape }))).toEqual({ ...base, shape });
+  test.each(shapeLinks)('early version 5 link $link keeps its surface, also after saving again', ({ link, surface }) => {
+    const opened = decodeConfiguratorState(link);
+    for (const { referenceSurfaceBase: base, controlPointDeltas } of [opened, decodeConfiguratorState(encodeConfiguratorState(opened))]) {
+      const sampler = createReferenceSurfaceSampler({ ...base, controlPoints: resolveControlPoints(base, controlPointDeltas) });
+      [[0, 0], [0.21, 0.37], [0.5, 0.5], [0.83, 0.12], [0.5, 0]].forEach(([s, t], i) => {
+        const position = new Vector3();
+        sampler({ u: s! * base.n, v: t! * base.m }, position, new Vector3());
+        expect(position.distanceTo(new Vector3(...surface[i]!))).toBeLessThan(0.01);
+      });
+    }
   });
 
   test('damaged links fall back to the default and say so', () => {

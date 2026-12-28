@@ -1,24 +1,14 @@
+import type { Vector3 } from 'three';
+
 import { getDepth, getSpacing, getWidth, withDivisions } from '@/lib/components/logic/reference-surface/base-compute';
-import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
-import {
-  DEFAULT_SHAPES,
-  getMinimumDivisions,
-  SHAPE_HEIGHT_MIN_MAX,
-  SHAPE_OPENING_MIN_MAX,
-  type ShapeType,
-  WAVE_COUNT_MIN_MAX
-} from '@/lib/components/types/shape';
+import { getHeight, type HeightName, setHeight } from '@/lib/components/logic/reference-surface/heights';
+import type { ReferenceSurface, ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
+import { DEFAULT_SHAPES, type ShapeType } from '@/lib/components/types/shape';
 import { NumericInput } from '../shared/NumericInput';
 import { Select } from '../shared/Select';
 
-export type ReferenceSurfaceSettingsProps = {
-  referenceSurface: ReferenceSurfaceBase;
-  setReferenceSurface: (next: ReferenceSurfaceBase) => void;
-  shape: ShapeType;
-  setShape: (next: ShapeType) => void;
-};
-
-const shapeOptions: { value: ShapeType['type']; label: string }[] = [
+const startOptions: { value: ShapeType['type'] | ''; label: string }[] = [
+  { value: '', label: 'Choose a shape…' },
   { value: 'flat', label: 'Flat' },
   { value: 'arch', label: 'Arch' },
   { value: 'dome', label: 'Dome on four corners' },
@@ -26,104 +16,78 @@ const shapeOptions: { value: ShapeType['type']; label: string }[] = [
   { value: 'wave', label: 'Wave' }
 ];
 
-/** Fields of the chosen shape. An opening can never be higher than the shape itself. */
-const ShapeFields: React.FC<{ shape: ShapeType; setShape: (next: ShapeType) => void }> = ({ shape, setShape }) => {
-  if (shape.type === 'flat') return null;
+const heightFields: { name: HeightName; label: string }[] = [
+  { name: 'middle', label: 'Height middle (m)' },
+  { name: 'ends', label: 'Height ends (m)' },
+  { name: 'sides', label: 'Height sides (m)' }
+];
+
+/** Links store sizes in whole centimetres. */
+const sizeLimits = { min: 0.01, max: 120, step: 0.05, decimals: 2 };
+const heightLimits = { min: -10, max: 15, step: 0.1, decimals: 2 };
+const divisionLimits = { min: 1, max: 12, isInteger: true };
+
+export const ReferenceSurfaceSettings: React.FC<{
+  referenceSurface: ReferenceSurface;
+  setReferenceSurface: (next: ReferenceSurfaceBase) => void;
+  setControlPoints: (positions: Vector3[]) => void;
+  startFrom: (shape: ShapeType) => void;
+}> = ({ referenceSurface: surface, setReferenceSurface, setControlPoints, startFrom }) => {
+  const { n, m, dX, dY } = surface;
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <NumericInput
-        {...CENTIMETRES}
-        {...SHAPE_HEIGHT_MIN_MAX}
-        step={0.1}
-        label="Height (m)"
-        value={shape.height}
-        onChange={(height) =>
-          setShape('opening' in shape ? { ...shape, height, opening: Math.min(shape.opening, height) } : { ...shape, height })
-        }
+    <section className="configurator-panel section" aria-label="Surface settings">
+      <header className="configurator-panel-content-header">
+        <h2 className="text-base font-semibold text-white/90">Surface</h2>
+      </header>
+
+      <Select
+        label="Start over from"
+        options={startOptions}
+        value=""
+        onChange={(type) => type && startFrom(DEFAULT_SHAPES[type as ShapeType['type']])}
       />
-      {'opening' in shape && (
+
+      <div className="grid grid-cols-2 gap-2">
         <NumericInput
-          {...CENTIMETRES}
-          min={SHAPE_OPENING_MIN_MAX.min}
-          max={shape.height}
-          step={0.1}
-          label="Opening (m)"
-          value={shape.opening}
-          onChange={(opening) => setShape({ ...shape, opening })}
+          {...sizeLimits}
+          label="Width (m)"
+          value={getWidth(surface)}
+          onChange={(width) => setReferenceSurface({ n, m, dX: getSpacing(width, n), dY })}
         />
-      )}
-      {shape.type === 'wave' && (
         <NumericInput
-          {...WAVE_COUNT_MIN_MAX}
-          label="Waves"
-          value={shape.count}
-          onChange={(count) => setShape({ ...shape, count })}
-          isInteger
+          {...sizeLimits}
+          label="Depth (m)"
+          value={getDepth(surface)}
+          onChange={(depth) => setReferenceSurface({ n, m, dX, dY: getSpacing(depth, m) })}
         />
-      )}
-    </div>
+        <NumericInput
+          {...divisionLimits}
+          label="Divisions across"
+          value={n}
+          onChange={(next) => setReferenceSurface(withDivisions(surface, next, m))}
+        />
+        <NumericInput
+          {...divisionLimits}
+          label="Divisions along"
+          value={m}
+          onChange={(next) => setReferenceSurface(withDivisions(surface, n, next))}
+        />
+        {n > 1 &&
+          m > 1 &&
+          heightFields.map(({ name, label }) => (
+            <NumericInput
+              key={name}
+              {...heightLimits}
+              label={label}
+              value={Number(getHeight(surface, name).toFixed(2))}
+              onChange={(height) => setControlPoints(setHeight(surface, name, height))}
+            />
+          ))}
+      </div>
+      <p className="m-0 text-xs text-white/70">
+        Heights are measured from the corners. Starting over replaces all points; your browser&apos;s back button brings
+        them back.
+      </p>
+    </section>
   );
 };
-
-const MAX_DIVISIONS = 12;
-/** Links store sizes in whole centimetres. */
-const CENTIMETRES = { decimals: 2 };
-const sizeLimits = { ...CENTIMETRES, min: 0.01, max: 120, step: 0.05 };
-
-export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> = ({
-  referenceSurface: surface,
-  setReferenceSurface,
-  shape,
-  setShape
-}) => (
-  <section className="configurator-panel section" aria-label="Surface settings">
-    <header className="configurator-panel-content-header">
-      <h2 className="text-base font-semibold text-white/90">Surface</h2>
-    </header>
-
-    <Select
-      label="Shape"
-      options={shapeOptions}
-      value={shape.type}
-      onChange={(type) => setShape(DEFAULT_SHAPES[type as ShapeType['type']])}
-    />
-    <p className="m-0 text-xs text-white/70">
-      Another shape starts without moved points. Your browser&apos;s back button returns to them.
-    </p>
-    <ShapeFields shape={shape} setShape={setShape} />
-
-    <div className="grid grid-cols-2 gap-2">
-      <NumericInput
-        {...sizeLimits}
-        label="Width (m)"
-        value={getWidth(surface)}
-        onChange={(width) => setReferenceSurface({ ...surface, dX: getSpacing(width, surface.n) })}
-      />
-      <NumericInput
-        {...sizeLimits}
-        label="Depth (m)"
-        value={getDepth(surface)}
-        onChange={(depth) => setReferenceSurface({ ...surface, dY: getSpacing(depth, surface.m) })}
-      />
-      <NumericInput
-        min={getMinimumDivisions(shape).n}
-        max={MAX_DIVISIONS}
-        label="Divisions across"
-        value={surface.n}
-        onChange={(n) => setReferenceSurface(withDivisions(surface, n, surface.m))}
-        isInteger
-      />
-      <NumericInput
-        min={getMinimumDivisions(shape).m}
-        max={MAX_DIVISIONS}
-        label="Divisions along"
-        value={surface.m}
-        onChange={(m) => setReferenceSurface(withDivisions(surface, surface.n, m))}
-        isInteger
-      />
-    </div>
-    <p className="m-0 text-xs text-white/70">
-      Divisions set how many control points there are. Size and shape stay; using fewer can lose detail.
-    </p>
-  </section>
-);

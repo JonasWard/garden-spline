@@ -14,7 +14,9 @@ import {
   optional
 } from 'densing';
 
+import { getShapeControlPoints } from '@/lib/components/logic/reference-surface/shapes';
 import {
+  absoluteToControlPointDeltas,
   clampControlPointDelta,
   controlPointCount,
   type ControlPointDelta,
@@ -179,6 +181,7 @@ export type DenseConfiguratorState = {
   axisType: AxisType;
   patternFit: PatternFit | null;
   extent: { n: number; m: number; width: number; depth: number };
+  /** Always flat in new links: shapes are written as moved points. */
   shape: ShapeType;
   controlPointDeltas: ControlPointDeltas;
   beam: BeamType;
@@ -189,7 +192,6 @@ export type DenseConfiguratorState = {
 export type ConfiguratorState = {
   axisType: AxisType;
   referenceSurfaceBase: ReferenceSurfaceBase;
-  shape: ShapeType;
   controlPointDeltas: ControlPointDeltas;
   beam: BeamType;
   viewSettings: ViewSettings;
@@ -219,7 +221,7 @@ export const configuratorStateToDense = (state: ConfiguratorState): DenseConfigu
     axisType: state.axisType,
     patternFit: state.axisType.fit ?? null,
     extent: { n, m, width: getWidth(state.referenceSurfaceBase), depth: getDepth(state.referenceSurfaceBase) },
-    shape: state.shape,
+    shape: FLAT_SHAPE,
     controlPointDeltas: normalizeDenseDeltas(state.controlPointDeltas),
     beam: state.beam,
     viewSettings: state.viewSettings
@@ -239,6 +241,14 @@ const upgradeVersion3 = ({ referenceSurfaceBase: base, ...rest }: Version3State)
   shape: FLAT_SHAPE
 });
 
+/** Turns the shape of an early version 5 link into moved points. */
+const withShape = (base: ReferenceSurfaceBase, shape: ShapeType, deltas: ControlPointDeltas): ControlPointDeltas => {
+  if (shape.type === 'flat') return deltas;
+  const points = getShapeControlPoints(base, shape);
+  points.forEach((p, i) => p.add(deltas[i] ?? { x: 0, y: 0, z: 0 }));
+  return absoluteToControlPointDeltas(base, points);
+};
+
 /** Removes decoding noise such as 0.030000000000000002; every stored value has at most three decimals. */
 const roundValues = <T extends object>(values: T): T =>
   Object.fromEntries(
@@ -252,8 +262,7 @@ export const denseToConfiguratorState = (dense: DenseConfiguratorState): Configu
   return {
     axisType: { ...roundValues(dense.axisType), fit: dense.patternFit },
     referenceSurfaceBase,
-    shape: roundValues(dense.shape),
-    controlPointDeltas: normalizeDenseDeltas(dense.controlPointDeltas),
+    controlPointDeltas: withShape(referenceSurfaceBase, dense.shape, normalizeDenseDeltas(dense.controlPointDeltas)),
     beam: roundValues(dense.beam),
     viewSettings: dense.viewSettings
   };
