@@ -85,9 +85,8 @@ export class Mats {
   /** Share of the bend limit from which laths of each mat are doubled. */
   readonly doubleFrom: (number | null)[];
   /**
-   * Rings that hold a tower at its waist and top, each with its crossings in order. It also
-   * grips the rows above and below, or a single row would give way; `pull` says where everything is drawn to. Height
-   * is left free.
+   * Hold a tower at its waist and top. `crossings` go around in order; `pull` says where these and the rows above and
+   * below are drawn to, since a single row would give way. Height is left free.
    */
   readonly rings: { crossings: number[]; pull: Map<number, [number, number]> }[] = [];
   /** Corners of the squares between laths, for telling where one mat meets another. */
