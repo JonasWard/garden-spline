@@ -15,6 +15,7 @@ import {
   refitControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
+import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
 import { getMinimumDivisions, type ShapeType } from '@/lib/components/types/shape';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
 import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
@@ -55,6 +56,7 @@ const applyConfiguratorState = (
 };
 
 type SavedMoves = { base: ReferenceSurfaceBase; deltas: ControlPointDeltas };
+type PerShape<T> = Partial<Record<ShapeType['type'], T>>;
 
 function ConfiguratorPageContent() {
   const pathname = usePathname();
@@ -64,8 +66,10 @@ function ConfiguratorPageContent() {
   const [referenceSurfaceBase, setReferenceSurfaceBase] = useState(initialState.referenceSurfaceBase);
   const [shape, setShape] = useState(initialState.shape);
   const [controlPointDeltas, setControlPointDeltas] = useState(initialState.controlPointDeltas);
-  /** Moves set aside per shape, by switching to another shape or by a reset. Kept until the page closes. */
-  const [savedMoves, setSavedMoves] = useState<Partial<Record<ShapeType['type'], SavedMoves>>>({});
+  /** What each shape was like when another one was chosen, so returning to it brings everything back. */
+  const [leftShapes, setLeftShapes] = useState<PerShape<SavedMoves & { shape: ShapeType }>>({});
+  /** Moves taken off by "Reset moved points", until they are brought back. */
+  const [resetMoves, setResetMoves] = useState<PerShape<SavedMoves>>({});
   const [beam, setBeamType] = useState(initialState.beam);
   const [viewSettings, setViewSettings] = useState(initialState.viewSettings);
   const [urlHydrated, setUrlHydrated] = useState(false);
@@ -148,6 +152,9 @@ function ConfiguratorPageContent() {
         setBeamType,
         setViewSettings
       });
+      // They belong to the design that was open before.
+      setLeftShapes({});
+      setResetMoves({});
       requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
     };
     window.addEventListener('popstate', onPopState);
@@ -181,38 +188,45 @@ function ConfiguratorPageContent() {
   const onReferenceSurfaceBaseChange = useCallback(
     ({ n, m, dX, dY }: ReferenceSurfaceBase) => {
       // The spacing still belongs to the current divisions; their product is the size to keep.
-      const next = { n, m, dX: (referenceSurfaceBase.n * dX) / n, dY: (referenceSurfaceBase.m * dY) / m };
-      applySurface(next, currentMoves);
+      const width = getWidth({ ...referenceSurfaceBase, dX });
+      const depth = getDepth({ ...referenceSurfaceBase, dY });
+      applySurface({ n, m, dX: getSpacing(width, n), dY: getSpacing(depth, m) }, currentMoves);
     },
     [referenceSurfaceBase, currentMoves, applySurface]
   );
 
   const onShapeChange = useCallback(
-    (next: ShapeType) => {
-      const { n, m, dX, dY } = referenceSurfaceBase;
-      const switched = next.type !== shape.type;
-      const moves = switched ? savedMoves[next.type] : currentMoves;
-      // Returning to a shape also returns to its divisions, so its moves come back exactly.
-      const wanted = moves?.base ?? { n, m };
+    (requested: ShapeType) => {
+      const switched = requested.type !== shape.type;
+      const left = switched ? leftShapes[requested.type] : undefined;
+      const next = left?.shape ?? requested;
+
+      // A shape comes back on its own divisions, so its moves are exactly as they were; the size stays as it is now.
+      const wanted = left?.base ?? referenceSurfaceBase;
       const min = getMinimumDivisions(next);
-      const [columns, rows] = [Math.max(wanted.n, min.n), Math.max(wanted.m, min.m)];
-      const base = { n: columns, m: rows, dX: (n * dX) / columns, dY: (m * dY) / rows };
+      const [n, m] = [Math.max(wanted.n, min.n), Math.max(wanted.m, min.m)];
+      const base = {
+        n,
+        m,
+        dX: getSpacing(getWidth(referenceSurfaceBase), n),
+        dY: getSpacing(getDepth(referenceSurfaceBase), m)
+      };
 
       if (switched) {
-        setSavedMoves((saved) => ({ ...saved, [shape.type]: currentMoves }));
+        setLeftShapes((all) => ({ ...all, [shape.type]: { ...currentMoves, shape } }));
         useR3FStore.getState().setSelectedControlPoint(null);
       }
-      applySurface(base, moves ?? { base, deltas: emptyControlPointDeltas(base) });
+      applySurface(base, left ?? (switched ? { base, deltas: emptyControlPointDeltas(base) } : currentMoves));
       setShape(next);
     },
-    [referenceSurfaceBase, shape, savedMoves, currentMoves, applySurface]
+    [referenceSurfaceBase, shape, leftShapes, currentMoves, applySurface]
   );
 
   const hasMoves = controlPointDeltas.some((d) => d !== null);
-  const setAsideMoves = hasMoves ? undefined : savedMoves[shape.type];
+  const movesToRestore = hasMoves ? undefined : resetMoves[shape.type];
 
   const onResetMoves = () => {
-    setSavedMoves((saved) => ({ ...saved, [shape.type]: currentMoves }));
+    setResetMoves((all) => ({ ...all, [shape.type]: currentMoves }));
     setControlPointDeltas(emptyControlPointDeltas(referenceSurfaceBase));
   };
 
@@ -272,9 +286,7 @@ function ConfiguratorPageContent() {
                 setShape={onShapeChange}
                 onResetMoves={hasMoves ? onResetMoves : undefined}
                 onRestoreMoves={
-                  setAsideMoves?.deltas.some((d) => d !== null)
-                    ? () => applySurface(referenceSurfaceBase, setAsideMoves)
-                    : undefined
+                  movesToRestore ? () => applySurface(referenceSurfaceBase, movesToRestore) : undefined
                 }
               />
             )
