@@ -117,8 +117,8 @@ export const ConfiguratorPanel: React.FC<{
         <div className="configurator-panel">
           {compact ? null : (
             <p className="configurator-panel-intro">
-              Set the size of your grid shell and choose a lath pattern. Then show the control points and move them to
-              shape it.
+              Choose a shape for your grid shell and set its size and lath pattern. Then show the control points and
+              move them to fine-tune it.
             </p>
           )}
           {compact ? (

@@ -24,13 +24,20 @@ import {
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
 import { type AxisType, PATTERN_FIT_MIN_MAX, type PatternFit } from '@/lib/components/types/axis';
 import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
+import {
+  FLAT_SHAPE,
+  SHAPE_HEIGHT_MIN_MAX,
+  SHAPE_OPENING_MIN_MAX,
+  type ShapeType,
+  WAVE_COUNT_MIN_MAX
+} from '@/lib/components/types/shape';
 import type { BeamType } from '@/lib/components/types/beam';
 import { BEAM_STACK_MIN_MAX } from '@/lib/components/types/beam';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import type { ViewSettings } from '@/components/ui/configurator/ViewSettings';
 
 /** Wire-format version (bump when {@link CONFIGURATOR_DENSE_SCHEMA} layout changes). */
-export const CONFIGURATOR_STATE_VERSION = 4;
+export const CONFIGURATOR_STATE_VERSION = 5;
 
 const AXIS_PATTERN_TYPES = ['tri', 'quad', 'hex', 'octagonal'] as const;
 const BEAM_TYPES = ['inline', 'stack'] as const;
@@ -123,26 +130,52 @@ const VERSION_3_SCHEMA = schema(
   viewSettingsField
 );
 
+const patternFitField = optional(
+  'patternFit',
+  object(
+    'fit',
+    int('across', PATTERN_FIT_MIN_MAX.min, PATTERN_FIT_MIN_MAX.max),
+    optional('along', int('repeats', PATTERN_FIT_MIN_MAX.min, PATTERN_FIT_MIN_MAX.max), null)
+  ),
+  null
+);
+
+const extentField = object(
+  'extent',
+  int('n', NM_MIN, NM_MAX),
+  int('m', NM_MIN, NM_MAX),
+  fixed('width', SPACING_MIN, EXTENT_MAX, SPACING_PRECISION),
+  fixed('depth', SPACING_MIN, EXTENT_MAX, SPACING_PRECISION)
+);
+
+const heightField = fixed('height', SHAPE_HEIGHT_MIN_MAX.min, SHAPE_HEIGHT_MIN_MAX.max, SPACING_PRECISION);
+const openingField = fixed('opening', SHAPE_OPENING_MIN_MAX.min, SHAPE_OPENING_MIN_MAX.max, SPACING_PRECISION);
+
+/** Layout of version 4 (no starting shape). Only for reading; never change it. */
+const VERSION_4_SCHEMA = schema(
+  controlPointDeltaPointer,
+  int('version', 0, 255),
+  axisTypeField,
+  patternFitField,
+  extentField,
+  controlPointDeltasField,
+  beamField,
+  viewSettingsField
+);
+
 export const CONFIGURATOR_DENSE_SCHEMA = schema(
   controlPointDeltaPointer,
   int('version', 0, 255),
   axisTypeField,
-  optional(
-    'patternFit',
-    object(
-      'fit',
-      int('across', PATTERN_FIT_MIN_MAX.min, PATTERN_FIT_MIN_MAX.max),
-      optional('along', int('repeats', PATTERN_FIT_MIN_MAX.min, PATTERN_FIT_MIN_MAX.max), null)
-    ),
-    null
-  ),
-  object(
-    'extent',
-    int('n', NM_MIN, NM_MAX),
-    int('m', NM_MIN, NM_MAX),
-    fixed('width', SPACING_MIN, EXTENT_MAX, SPACING_PRECISION),
-    fixed('depth', SPACING_MIN, EXTENT_MAX, SPACING_PRECISION)
-  ),
+  patternFitField,
+  extentField,
+  union('shape', enumeration('type', ['flat', 'arch', 'dome', 'saddle', 'wave']), {
+    flat: [],
+    arch: [heightField, openingField],
+    dome: [heightField, openingField],
+    saddle: [heightField],
+    wave: [heightField, int('count', WAVE_COUNT_MIN_MAX.min, WAVE_COUNT_MIN_MAX.max)]
+  }),
   controlPointDeltasField,
   beamField,
   viewSettingsField
@@ -154,6 +187,7 @@ export type DenseConfiguratorState = {
   axisType: AxisType;
   patternFit: PatternFit | null;
   extent: { n: number; m: number; width: number; depth: number };
+  shape: ShapeType;
   controlPointDeltas: ControlPointDeltas;
   beam: BeamType;
   viewSettings: ViewSettings;
@@ -163,6 +197,7 @@ export type DenseConfiguratorState = {
 export type ConfiguratorState = {
   axisType: AxisType;
   referenceSurfaceBase: ReferenceSurfaceBase;
+  shape: ShapeType;
   controlPointDeltas: ControlPointDeltas;
   beam: BeamType;
   viewSettings: ViewSettings;
@@ -192,22 +227,28 @@ export const configuratorStateToDense = (state: ConfiguratorState): DenseConfigu
     axisType: state.axisType,
     patternFit: state.axisType.fit ?? null,
     extent: { n, m, width: getWidth(state.referenceSurfaceBase), depth: getDepth(state.referenceSurfaceBase) },
+    shape: state.shape,
     controlPointDeltas: normalizeDenseDeltas(state.controlPointDeltas),
     beam: state.beam,
     viewSettings: state.viewSettings
   };
 };
 
-type Version3State = Omit<DenseConfiguratorState, 'extent' | 'patternFit'> & { referenceSurfaceBase: ReferenceSurfaceBase };
+type Version4State = Omit<DenseConfiguratorState, 'shape'>;
+
+/** Before version 5 every surface started flat. */
+const upgradeVersion4 = (dense: Version4State): DenseConfiguratorState => ({ ...dense, shape: FLAT_SHAPE });
+
+type Version3State = Omit<Version4State, 'extent' | 'patternFit'> & { referenceSurfaceBase: ReferenceSurfaceBase };
 
 /** Version 2 had no ground plane setting; version 3 stored the spacing and always sized patterns in metres. */
-const upgradeVersion3 = ({ referenceSurfaceBase: base, ...rest }: Version3State): DenseConfiguratorState => ({
-  ...rest,
-  viewSettings: rest.version === 2 ? { ...rest.viewSettings, showBottomPlane: true } : rest.viewSettings,
-  version: CONFIGURATOR_STATE_VERSION,
-  patternFit: null,
-  extent: { n: base.n, m: base.m, width: getWidth(base), depth: getDepth(base) }
-});
+const upgradeVersion3 = ({ referenceSurfaceBase: base, ...rest }: Version3State): DenseConfiguratorState =>
+  upgradeVersion4({
+    ...rest,
+    viewSettings: rest.version === 2 ? { ...rest.viewSettings, showBottomPlane: true } : rest.viewSettings,
+    patternFit: null,
+    extent: { n: base.n, m: base.m, width: getWidth(base), depth: getDepth(base) }
+  });
 
 /** Removes decoding noise such as 0.030000000000000002; every stored value has at most three decimals. */
 const roundValues = <T extends object>(values: T): T =>
@@ -222,6 +263,7 @@ export const denseToConfiguratorState = (dense: DenseConfiguratorState): Configu
   return {
     axisType: { ...roundValues(dense.axisType), fit: dense.patternFit },
     referenceSurfaceBase,
+    shape: roundValues(dense.shape),
     controlPointDeltas: normalizeDenseDeltas(dense.controlPointDeltas),
     beam: roundValues(dense.beam),
     viewSettings: dense.viewSettings
@@ -244,6 +286,8 @@ export const decodeConfiguratorState = (encoded: string): ConfiguratorState => {
   switch (version) {
     case CONFIGURATOR_STATE_VERSION:
       return denseToConfiguratorState(undensing(CONFIGURATOR_DENSE_SCHEMA, encoded) as DenseConfiguratorState);
+    case 4:
+      return denseToConfiguratorState(upgradeVersion4(undensing(VERSION_4_SCHEMA, encoded) as Version4State));
     case 3:
       return denseToConfiguratorState(upgradeVersion3(undensing(VERSION_3_SCHEMA, encoded) as Version3State));
     case 2:

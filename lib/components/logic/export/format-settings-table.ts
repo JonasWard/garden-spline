@@ -20,6 +20,11 @@ export const formatConfiguratorSettingsRows = (state: ConfiguratorState): Settin
     rows.push({ label: 'Gap ratio', value: String(axisType.relativeSize) });
   }
 
+  const { shape } = state;
+  rows.push({ label: 'Shape', value: shape.type === 'wave' ? `wave, ${shape.count}×` : shape.type });
+  if (shape.type !== 'flat') rows.push({ label: 'Shape height', value: `${shape.height} m` });
+  if ('opening' in shape) rows.push({ label: 'Opening height', value: `${shape.opening} m` });
+
   rows.push(
     { label: 'Surface size', value: `${getWidth(rs)} × ${getDepth(rs)} m` },
     { label: 'Divisions', value: `${rs.n} × ${rs.m}` },
