@@ -2,13 +2,12 @@ import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 
 import { getAxisStackGroups, getStackBeamNormalOffset } from '../axis/stack-group';
 import { patternUvToSurfaceGridUv } from '../axis/renderer';
-import { createReferenceSurfaceSampler } from '../reference-surface/catmull-clark/sample-surface';
+import { createReferenceSurfaceSampler } from '../reference-surface/sample-surface';
 import type { AxisLine, AxisType } from '../../types/axis';
 import type { BeamType } from '../../types/beam';
 import type { ReferenceSurface } from '../../types/reference-surface';
 import {
   appendBeamQuadStripGeometry,
-  DEFAULT_AXIS_3D_SURFACE_SUBDIVISION_LEVELS,
   sampleLiftedAxisSegmentOnSurface
 } from './generate-axis-beam-geometry';
 
@@ -43,9 +42,7 @@ export function buildAxisBeamBufferGeometry(
   referenceSurface: ReferenceSurface,
   beam: BeamType
 ): BufferGeometry {
-  const sampler = createReferenceSurfaceSampler(referenceSurface, {
-    subdivisionLevels: DEFAULT_AXIS_3D_SURFACE_SUBDIVISION_LEVELS
-  });
+  const sampler = createReferenceSurfaceSampler(referenceSurface);
   const posScratch = new Vector3();
   const nScratch = new Vector3();
 

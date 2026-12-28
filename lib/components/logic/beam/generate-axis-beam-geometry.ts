@@ -1,9 +1,6 @@
 import { Vector2, Vector3 } from 'three';
 
-import type { GridUv } from '../reference-surface/catmull-clark/sample-surface';
-
-/** Catmull–Clark levels when sampling the reference surface for beam frames (matches lifted axis preview). */
-export const DEFAULT_AXIS_3D_SURFACE_SUBDIVISION_LEVELS = 3;
+import type { SurfaceSampler } from '../reference-surface/sample-surface';
 
 /** UV distance between consecutive samples along one lifted axis segment. */
 export const AXIS_BEAM_UV_SAMPLE_STEP = 0.05;
@@ -13,15 +10,13 @@ export type LiftedBeamSample = {
   normal: Vector3;
 };
 
-export type SurfaceUvSampler = (uv: GridUv, position: Vector3, normal: Vector3) => void;
-
 /**
- * Lifts one axis segment in surface `(u,v)` space onto the subdivided reference mesh.
+ * Lifts one axis segment in surface `(u,v)` space onto the reference surface.
  */
 export function sampleLiftedAxisSegmentOnSurface(
   a: Vector2,
   b: Vector2,
-  sampler: SurfaceUvSampler,
+  sampler: SurfaceSampler,
   positionScratch: Vector3,
   normalScratch: Vector3,
   sampleStep: number = AXIS_BEAM_UV_SAMPLE_STEP

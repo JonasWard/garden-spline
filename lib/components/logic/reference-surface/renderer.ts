@@ -1,121 +1,65 @@
 import { Box3, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 
-import { quadMeshGeometry } from '@/lib/grid-shell/three';
-import type { Quad } from '@/lib/grid-shell/types';
-
 import type { ReferenceSurface } from '../../types/reference-surface';
-import { catmullClark, createReferenceSurfaceSampler, makeGridQuads } from './catmull-clark/sample-surface';
+import { createReferenceSurfaceSampler } from './sample-surface';
 
-function pushSegment(positions: number[], a: Vector3, b: Vector3) {
-  positions.push(a.x, a.y, a.z, b.x, b.y, b.z);
-}
+/** Straight pieces drawn per grid span, for both the surface mesh and the grid lines on it. */
+const SEGMENTS_PER_SPAN = 16;
 
-function lineGeometryFromSegments(positions: number[]): BufferGeometry {
+/** Shaded mesh of the reference surface. Caller must {@link BufferGeometry.dispose} when done. */
+export const buildReferenceSurfaceMeshGeometry = (surface: ReferenceSurface): BufferGeometry => {
+  const sampler = createReferenceSurfaceSampler(surface);
+  const columns = surface.n * SEGMENTS_PER_SPAN + 1;
+  const rows = surface.m * SEGMENTS_PER_SPAN + 1;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+  const position = new Vector3();
+  const normal = new Vector3();
+
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < columns; i++) {
+      sampler({ u: i / SEGMENTS_PER_SPAN, v: j / SEGMENTS_PER_SPAN }, position, normal);
+      positions.push(position.x, position.y, position.z);
+      normals.push(normal.x, normal.y, normal.z);
+      if (i === 0 || j === 0) continue;
+      const d = j * columns + i;
+      const [a, b, c] = [d - columns - 1, d - columns, d - 1];
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  geometry.setIndex(indices);
   return geometry;
-}
+};
 
-function assertControlPointCount(surface: ReferenceSurface) {
-  const expected = (surface.n + 1) * (surface.m + 1);
-  if (surface.controlPoints.length !== expected) {
-    throw new Error(
-      `reference surface: controlPoints length ${surface.controlPoints.length} !== (n+1)×(m+1) = ${expected}`
-    );
-  }
-}
-
-function edgeSampleCount(subdivisionLevels: number): number {
-  return Math.max(4, (1 << subdivisionLevels) * 2);
-}
-
-/**
- * Sample one coarse-grid edge in continuous `(u,v)` and append line segments.
- * `sampler` evaluates the subdivided reference surface at grid UV.
- */
-function sampleCoarseGridEdge(
-  sampler: (uv: { u: number; v: number }, position: Vector3, normal: Vector3) => void,
-  u0: number,
-  v0: number,
-  u1: number,
-  v1: number,
-  steps: number,
-  positions: number[],
-  pos: Vector3,
-  nor: Vector3
-) {
-  let prev: Vector3 | null = null;
-  for (let s = 0; s <= steps; s++) {
-    const t = s / steps;
-    sampler({ u: u0 + (u1 - u0) * t, v: v0 + (v1 - v0) * t }, pos, nor);
-    if (prev) pushSegment(positions, prev, pos);
-    prev = pos.clone();
-  }
-}
-
-/**
- * All unique edges of the coarse `n×m` face grid, sampled on the subdivided surface.
- */
-function segmentsFromCoarseFaceUvEdges(surface: ReferenceSurface, subdivisionLevels: number): number[] {
-  const sampler = createReferenceSurfaceSampler(surface, { subdivisionLevels });
-  const steps = edgeSampleCount(subdivisionLevels);
+/** Line segments (six numbers each) along every grid line of the control layout, lying on the surface. */
+const gridLineSegments = (surface: ReferenceSurface): number[] => {
+  const sampler = createReferenceSurfaceSampler(surface);
   const positions: number[] = [];
-  const pos = new Vector3();
-  const nor = new Vector3();
-  const { n, m } = surface;
+  const position = new Vector3();
+  const normal = new Vector3();
 
-  for (let j = 0; j <= m; j++) {
-    for (let i = 0; i < n; i++) {
-      sampleCoarseGridEdge(sampler, i, j, i + 1, j, steps, positions, pos, nor);
+  const addLine = (spans: number, uvAt: (t: number) => { u: number; v: number }) => {
+    const steps = spans * SEGMENTS_PER_SPAN;
+    for (let s = 0; s <= steps; s++) {
+      sampler(uvAt(s / SEGMENTS_PER_SPAN), position, normal);
+      positions.push(position.x, position.y, position.z);
+      if (s > 0 && s < steps) positions.push(position.x, position.y, position.z);
     }
-  }
-  for (let i = 0; i <= n; i++) {
-    for (let j = 0; j < m; j++) {
-      sampleCoarseGridEdge(sampler, i, j, i, j + 1, steps, positions, pos, nor);
-    }
-  }
-
+  };
+  for (let v = 0; v <= surface.m; v++) addLine(surface.n, (u) => ({ u, v }));
+  for (let u = 0; u <= surface.n; u++) addLine(surface.m, (v) => ({ u, v }));
   return positions;
-}
-
-/**
- * Triangulated quad mesh for the reference surface after Catmull–Clark (same pipeline as
- * {@link sampleReferenceSurfacePosition}). Caller must {@link BufferGeometry.dispose} when done.
- */
-export const buildReferenceSurfaceMeshGeometry = (surface: ReferenceSurface, subdivisionLevels = 0): BufferGeometry => {
-  assertControlPointCount(surface);
-  const coarseFaces = makeGridQuads(surface.n + 1, surface.m + 1);
-  const { vertices, faces } = catmullClark(surface.controlPoints, coarseFaces, subdivisionLevels);
-  return quadMeshGeometry(vertices, faces as Quad[]);
 };
 
-/** Default subdivision depth for reference-surface display (mesh + divided-face edges). */
-export const DEFAULT_REFERENCE_SURFACE_SUBDIVISION_LEVELS = 5;
+/** Grid lines on the surface. Caller must {@link BufferGeometry.dispose} when done. */
+export const buildDividedFaceEdgeGeometries = (surface: ReferenceSurface): BufferGeometry =>
+  new BufferGeometry().setAttribute('position', new Float32BufferAttribute(gridLineSegments(surface), 3));
 
-/**
- * Line segments along each original coarse-face edge, sampled on the subdivided UV surface.
- * Caller must {@link BufferGeometry.dispose} when done.
- */
-export const buildDividedFaceEdgeGeometries = (
-  surface: ReferenceSurface,
-  subdivisionLevels = DEFAULT_REFERENCE_SURFACE_SUBDIVISION_LEVELS
-): BufferGeometry => {
-  assertControlPointCount(surface);
-  return lineGeometryFromSegments(segmentsFromCoarseFaceUvEdges(surface, subdivisionLevels));
-};
-
-/** Axis-aligned bounds of divided coarse-face edge samples (same data as divided-face edges render). */
-export const computeDividedFaceEdgesBoundingBox = (
-  surface: ReferenceSurface,
-  subdivisionLevels = DEFAULT_REFERENCE_SURFACE_SUBDIVISION_LEVELS
-): Box3 => {
-  assertControlPointCount(surface);
-  const positions = segmentsFromCoarseFaceUvEdges(surface, subdivisionLevels);
-  const box = new Box3();
-  const p = new Vector3();
-  for (let i = 0; i < positions.length; i += 3) {
-    p.set(positions[i]!, positions[i + 1]!, positions[i + 2]!);
-    box.expandByPoint(p);
-  }
-  return box;
-};
+/** Bounds of the grid lines drawn on the surface. */
+export const computeDividedFaceEdgesBoundingBox = (surface: ReferenceSurface): Box3 =>
+  new Box3().setFromArray(gridLineSegments(surface));

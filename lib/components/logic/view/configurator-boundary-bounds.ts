@@ -1,9 +1,6 @@
 import { Box3 } from 'three';
 
-import {
-  computeDividedFaceEdgesBoundingBox,
-  DEFAULT_REFERENCE_SURFACE_SUBDIVISION_LEVELS
-} from '../reference-surface/renderer';
+import { computeDividedFaceEdgesBoundingBox } from '../reference-surface/renderer';
 import type { BeamType } from '../../types/beam';
 import type { ReferenceSurface } from '../../types/reference-surface';
 
@@ -22,10 +19,9 @@ export const expandBoundingBoxForBeam = (box: Box3, beam: BeamType): void => {
  */
 export const computeConfiguratorBoundaryBox = (
   surface: ReferenceSurface,
-  beam: BeamType,
-  subdivisionLevels = DEFAULT_REFERENCE_SURFACE_SUBDIVISION_LEVELS
+  beam: BeamType
 ): Box3 => {
-  const box = computeDividedFaceEdgesBoundingBox(surface, subdivisionLevels);
+  const box = computeDividedFaceEdgesBoundingBox(surface);
 
   if (box.isEmpty()) {
     for (const p of surface.controlPoints) box.expandByPoint(p);
