@@ -46,25 +46,23 @@
   font-weight: 700;
 }
 
-.breeder-gardens,
-.breeder-families {
+.breeder-choices {
   position: absolute;
-  top: calc(0.75rem + env(safe-area-inset-top));
+  inset: calc(0.75rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right)) auto calc(0.75rem + env(safe-area-inset-left));
+  display: flex;
+  justify-content: space-between;
+  gap: 0.25rem;
+  pointer-events: none;
+}
+
+.breeder-choices > div {
   display: flex;
   gap: 0.25rem;
 }
 
-.breeder-gardens {
-  left: calc(0.75rem + env(safe-area-inset-left));
-}
-
-.breeder-families {
-  right: calc(0.75rem + env(safe-area-inset-right));
-}
-
-.breeder-gardens button,
-.breeder-families button {
+.breeder-choices button {
   background: rgb(38 48 31 / 0.8);
+  pointer-events: auto;
 }
 
 .breeder-drawings {
@@ -176,16 +174,9 @@
 
 @media (max-width: 760px) {
   /* Below the shell, where there is only grass; at the top they would cover a tower. */
-  .breeder-gardens,
-  .breeder-families {
-    top: auto;
-    bottom: 0.5rem;
-  }
-
-  .breeder-families {
-    right: auto;
-    bottom: 3.5rem;
-    left: calc(0.75rem + env(safe-area-inset-left));
+  .breeder-choices {
+    inset: auto auto 0.5rem calc(0.75rem + env(safe-area-inset-left));
+    flex-direction: column-reverse;
   }
 
   .breeder-relatives {

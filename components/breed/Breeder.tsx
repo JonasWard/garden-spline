@@ -294,27 +294,29 @@ export const Breeder: React.FC = () => {
             live.current.dirty = true;
           }}
         />
-        <div className="breeder-gardens" role="group" aria-label="Garden">
-          {GARDENS.map((name, garden) => (
-            <button key={name} type="button" aria-pressed={current?.garden === garden} onClick={() => changeGarden(garden)}>
-              {name}
-            </button>
-          ))}
-        </div>
-        <div className="breeder-families" role="group" aria-label="Surprise me with">
-          {FAMILIES.map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={family === name}
-              onClick={() => {
-                setFamily(name);
-                surprise(name, current?.garden);
-              }}
-            >
-              {name}
-            </button>
-          ))}
+        <div className="breeder-choices">
+          <div role="group" aria-label="Garden">
+            {GARDENS.map((name, garden) => (
+              <button key={name} type="button" aria-pressed={current?.garden === garden} onClick={() => changeGarden(garden)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Surprise me with">
+            {FAMILIES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={family === name}
+                onClick={() => {
+                  setFamily(name);
+                  surprise(name, current?.garden);
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
         {drawings && (
           <section className="breeder-drawings" aria-label="Drawings">
