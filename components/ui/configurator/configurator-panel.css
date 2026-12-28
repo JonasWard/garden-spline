@@ -187,3 +187,12 @@
     font-size: 1rem;
   }
 }
+
+.point-toolbar .segmented-select {
+  flex-shrink: 0;
+}
+
+.point-toolbar input {
+  width: 6rem;
+  min-width: 0;
+}
