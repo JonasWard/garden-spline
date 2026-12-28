@@ -10,12 +10,11 @@ import { Vector3 } from 'three';
 import { isBeamDesignTooLarge } from '@/lib/components/logic/beam/estimate-beam-size';
 import {
   absoluteToControlPointDeltas,
-  type ControlPointDeltas,
   emptyControlPointDeltas,
   refitControlPointDeltas,
   resolveControlPoints
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
-import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
+import { withDivisions } from '@/lib/components/logic/reference-surface/base-compute';
 import { getMinimumDivisions, type ShapeType } from '@/lib/components/types/shape';
 import { ReferenceSurfaceSettings } from '@/components/ui/configurator/ReferenceSurfaceSettings';
 import { AxisSettings } from '@/components/ui/configurator/AxisSettings';
@@ -55,9 +54,6 @@ const applyConfiguratorState = (
   setters.setViewSettings(loaded.viewSettings);
 };
 
-type SavedMoves = { base: ReferenceSurfaceBase; deltas: ControlPointDeltas };
-type PerShape<T> = Partial<Record<ShapeType['type'], T>>;
-
 function ConfiguratorPageContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -66,10 +62,6 @@ function ConfiguratorPageContent() {
   const [referenceSurfaceBase, setReferenceSurfaceBase] = useState(initialState.referenceSurfaceBase);
   const [shape, setShape] = useState(initialState.shape);
   const [controlPointDeltas, setControlPointDeltas] = useState(initialState.controlPointDeltas);
-  /** What each shape was like when another one was chosen, so returning to it brings everything back. */
-  const [leftShapes, setLeftShapes] = useState<PerShape<SavedMoves & { shape: ShapeType }>>({});
-  /** Moves taken off by "Reset moved points", until they are brought back. */
-  const [resetMoves, setResetMoves] = useState<PerShape<SavedMoves>>({});
   const [beam, setBeamType] = useState(initialState.beam);
   const [viewSettings, setViewSettings] = useState(initialState.viewSettings);
   const [urlHydrated, setUrlHydrated] = useState(false);
@@ -152,9 +144,6 @@ function ConfiguratorPageContent() {
         setBeamType,
         setViewSettings
       });
-      // They belong to the design that was open before.
-      setLeftShapes({});
-      setResetMoves({});
       requestAnimationFrame(() => setCameraFitKey((k) => k + 1));
     };
     window.addEventListener('popstate', onPopState);
@@ -169,65 +158,30 @@ function ConfiguratorPageContent() {
     [referenceSurfaceBase, shape]
   );
 
-  /** Applies a size and number of divisions together with moves made on `from`. */
-  const applySurface = useCallback((next: ReferenceSurfaceBase, { base: from, deltas }: SavedMoves) => {
+  /** Takes the size from `next` as it is, and refits moved points when the divisions change. */
+  const applySurface = (next: ReferenceSurfaceBase) => {
     setReferenceSurfaceBase(next);
-    if (next.n === from.n && next.m === from.m) {
-      setControlPointDeltas(deltas);
-      return;
-    }
-    setControlPointDeltas(refitControlPointDeltas(from, next, deltas));
+    if (next.n === referenceSurfaceBase.n && next.m === referenceSurfaceBase.m) return;
+    setControlPointDeltas(refitControlPointDeltas(referenceSurfaceBase, next, controlPointDeltas));
     useR3FStore.getState().setSelectedControlPoint(null);
-  }, []);
+  };
 
-  const currentMoves = useMemo<SavedMoves>(
-    () => ({ base: referenceSurfaceBase, deltas: controlPointDeltas }),
-    [referenceSurfaceBase, controlPointDeltas]
-  );
+  const onShapeChange = (next: ShapeType) => {
+    const min = getMinimumDivisions(next);
+    const base = withDivisions(
+      referenceSurfaceBase,
+      Math.max(referenceSurfaceBase.n, min.n),
+      Math.max(referenceSurfaceBase.m, min.m)
+    );
+    applySurface(base);
+    setShape(next);
+    if (next.type === shape.type) return;
 
-  const onReferenceSurfaceBaseChange = useCallback(
-    ({ n, m, dX, dY }: ReferenceSurfaceBase) => {
-      // The spacing still belongs to the current divisions; their product is the size to keep.
-      const width = getWidth({ ...referenceSurfaceBase, dX });
-      const depth = getDepth({ ...referenceSurfaceBase, dY });
-      applySurface({ n, m, dX: getSpacing(width, n), dY: getSpacing(depth, m) }, currentMoves);
-    },
-    [referenceSurfaceBase, currentMoves, applySurface]
-  );
-
-  const onShapeChange = useCallback(
-    (requested: ShapeType) => {
-      const switched = requested.type !== shape.type;
-      const left = switched ? leftShapes[requested.type] : undefined;
-      const next = left?.shape ?? requested;
-
-      // A shape comes back on its own divisions, so its moves are exactly as they were; the size stays as it is now.
-      const wanted = left?.base ?? referenceSurfaceBase;
-      const min = getMinimumDivisions(next);
-      const [n, m] = [Math.max(wanted.n, min.n), Math.max(wanted.m, min.m)];
-      const base = {
-        n,
-        m,
-        dX: getSpacing(getWidth(referenceSurfaceBase), n),
-        dY: getSpacing(getDepth(referenceSurfaceBase), m)
-      };
-
-      if (switched) {
-        setLeftShapes((all) => ({ ...all, [shape.type]: { ...currentMoves, shape } }));
-        useR3FStore.getState().setSelectedControlPoint(null);
-      }
-      applySurface(base, left ?? (switched ? { base, deltas: emptyControlPointDeltas(base) } : currentMoves));
-      setShape(next);
-    },
-    [referenceSurfaceBase, shape, leftShapes, currentMoves, applySurface]
-  );
-
-  const hasMoves = controlPointDeltas.some((d) => d !== null);
-  const movesToRestore = hasMoves ? undefined : resetMoves[shape.type];
-
-  const onResetMoves = () => {
-    setResetMoves((all) => ({ ...all, [shape.type]: currentMoves }));
-    setControlPointDeltas(emptyControlPointDeltas(referenceSurfaceBase));
+    // Moves made on one shape make no sense on another. The browser's back button returns to them.
+    window.history.replaceState(null, '', `?state=${encodeURIComponent(encodedState ?? '')}`);
+    window.history.pushState(null, '', window.location.href);
+    setControlPointDeltas(emptyControlPointDeltas(base));
+    useR3FStore.getState().setSelectedControlPoint(null);
   };
 
   return (
@@ -281,13 +235,9 @@ function ConfiguratorPageContent() {
             content: (
               <ReferenceSurfaceSettings
                 referenceSurface={referenceSurfaceBase}
-                setReferenceSurface={onReferenceSurfaceBaseChange}
+                setReferenceSurface={applySurface}
                 shape={shape}
                 setShape={onShapeChange}
-                onResetMoves={hasMoves ? onResetMoves : undefined}
-                onRestoreMoves={
-                  movesToRestore ? () => applySurface(referenceSurfaceBase, movesToRestore) : undefined
-                }
               />
             )
           },

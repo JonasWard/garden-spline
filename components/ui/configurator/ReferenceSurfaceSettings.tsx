@@ -1,4 +1,4 @@
-import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
+import { getDepth, getSpacing, getWidth, withDivisions } from '@/lib/components/logic/reference-surface/base-compute';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import {
   DEFAULT_SHAPES,
@@ -16,10 +16,6 @@ export type ReferenceSurfaceSettingsProps = {
   setReferenceSurface: (next: ReferenceSurfaceBase) => void;
   shape: ShapeType;
   setShape: (next: ShapeType) => void;
-  /** Present while points have been moved by hand. */
-  onResetMoves?: () => void;
-  /** Present while moves made earlier on this shape can be brought back. */
-  onRestoreMoves?: () => void;
 };
 
 const shapeOptions: { value: ShapeType['type']; label: string }[] = [
@@ -78,9 +74,7 @@ export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> =
   referenceSurface: surface,
   setReferenceSurface,
   shape,
-  setShape,
-  onResetMoves,
-  onRestoreMoves
+  setShape
 }) => (
   <section className="configurator-panel section" aria-label="Surface settings">
     <header className="configurator-panel-content-header">
@@ -93,6 +87,9 @@ export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> =
       value={shape.type}
       onChange={(type) => setShape(DEFAULT_SHAPES[type as ShapeType['type']])}
     />
+    <p className="m-0 text-xs text-white/70">
+      Another shape starts without moved points. Your browser&apos;s back button returns to them.
+    </p>
     <ShapeFields shape={shape} setShape={setShape} />
 
     <div className="grid grid-cols-2 gap-2">
@@ -113,7 +110,7 @@ export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> =
         max={MAX_DIVISIONS}
         label="Divisions across"
         value={surface.n}
-        onChange={(n) => setReferenceSurface({ ...surface, n })}
+        onChange={(n) => setReferenceSurface(withDivisions(surface, n, surface.m))}
         isInteger
       />
       <NumericInput
@@ -121,21 +118,12 @@ export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> =
         max={MAX_DIVISIONS}
         label="Divisions along"
         value={surface.m}
-        onChange={(m) => setReferenceSurface({ ...surface, m })}
+        onChange={(m) => setReferenceSurface(withDivisions(surface, surface.n, m))}
         isInteger
       />
     </div>
     <p className="m-0 text-xs text-white/70">
       Divisions set how many control points there are. Size and shape stay; using fewer can lose detail.
     </p>
-    {(onResetMoves ?? onRestoreMoves) && (
-      <button
-        type="button"
-        className="min-h-11 rounded-lg border border-white/20 px-3 text-sm text-white hover:border-white/40"
-        onClick={onResetMoves ?? onRestoreMoves}
-      >
-        {onResetMoves ? 'Reset moved points' : 'Bring back moved points'}
-      </button>
-    )}
   </section>
 );

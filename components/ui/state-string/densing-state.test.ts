@@ -59,6 +59,14 @@ describe('configurator link state', () => {
     }
   });
 
+  test('version 5 links, as first published, open unchanged', () => {
+    const state = decodeConfiguratorState('BYxwgaB9AfOhNgrxoGAJ2zJkAAACMYOmV');
+    expect(state.shape).toEqual({ type: 'dome', height: 3.2, opening: 1.75 });
+    expect(state.axisType).toEqual({ type: 'hex', globalSize: 1, fit: { across: 9, along: null } });
+    expect(state.referenceSurfaceBase).toEqual({ n: 4, m: 5, dX: 10.01 / 4, dY: 2 });
+    expect(state.controlPointDeltas.flatMap((d, i) => (d ? [[i, d]] : []))).toEqual([[5, { x: 0.5, y: -1, z: 12.25 }]]);
+  });
+
   test('every shape is kept', () => {
     const base = createDefaultConfiguratorState();
     const shapes: ShapeType[] = [...Object.values(DEFAULT_SHAPES), { type: 'dome', height: 30, opening: 0 }];
