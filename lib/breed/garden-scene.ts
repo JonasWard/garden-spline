@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 
+import { visibleLaths } from './laths';
 import { groundHeight, type Mats, TIGHT_BEND } from './mat';
 
 const WOOD = [new THREE.Color('#e8b56c'), new THREE.Color('#ffdfa6')] as const;
 const TIGHT = new THREE.Color('#f07a24');
 const TOO_TIGHT = new THREE.Color('#d1232a');
-const MAX_LATHS = 4000;
+const MAX_LATHS = 9000;
+/** Height of each layer above or below the middle of the shell (m). */
+const LAYERS = [-0.022, 0.022, 0.066, 0.11];
 const FIELD = 90;
 
 /** Repeatable scatter, so the garden looks the same on every visit. */
@@ -175,29 +178,32 @@ export class GardenScene {
 
   show(mats: Mats, showBends: boolean) {
     this.showGarden(mats.garden);
-    const { position: P, normal, laths, layer, bend } = mats;
+    const { position: P, normal, bend } = mats;
+    const pieces = visibleLaths(mats);
     const [a, b, along, up, side] = Array.from({ length: 5 }, () => new THREE.Vector3()) as [
       THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3
     ];
     const matrix = new THREE.Matrix4();
     const colour = new THREE.Color();
-    const count = Math.min(laths.length / 2, MAX_LATHS);
+    const middle = (into: THREE.Vector3, [p, q]: readonly [number, number]) =>
+      into.set(P[3 * p]! + P[3 * q]!, P[3 * p + 1]! + P[3 * q + 1]!, P[3 * p + 2]! + P[3 * q + 2]!).multiplyScalar(0.5);
+    const count = Math.min(pieces.length, MAX_LATHS);
     for (let n = 0; n < count; n++) {
-      const [p, q] = [laths[2 * n]!, laths[2 * n + 1]!];
-      const top = layer[n]!;
-      a.fromArray(P, 3 * p);
-      b.fromArray(P, 3 * q);
+      const { from, to, layer } = pieces[n]!;
+      const [p, q] = [from[0], to[0]];
+      middle(a, from);
+      middle(b, to);
       up.fromArray(normal, 3 * p);
       along.subVectors(b, a);
       const length = along.length() || 1;
       along.divideScalar(length);
       side.crossVectors(up, along).normalize();
       up.crossVectors(along, side);
-      a.add(b).multiplyScalar(0.5).addScaledVector(up, top ? 0.022 : -0.022);
+      a.add(b).multiplyScalar(0.5).addScaledVector(up, LAYERS[layer]!);
       matrix.makeBasis(along.multiplyScalar(length + 0.05), side.multiplyScalar(0.095), up.multiplyScalar(0.04)).setPosition(a);
       this.laths.setMatrixAt(n, matrix);
       const bent = showBends ? Math.max(bend[p]!, bend[q]!) / TIGHT_BEND : 0;
-      colour.copy(bent > 1.5 ? TOO_TIGHT : bent > 1 ? TIGHT : WOOD[top as 0 | 1]);
+      colour.copy(bent > 1.5 ? TOO_TIGHT : bent > 1 ? TIGHT : WOOD[(layer % 2) as 0 | 1]);
       this.laths.setColorAt(n, colour);
     }
     this.laths.count = count;

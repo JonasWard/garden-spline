@@ -12,8 +12,8 @@ import './breeder.css';
 const RELATIVES = 8;
 const PICTURE = { width: 300, height: 240 };
 const FAVOURITES_KEY = 'breed-favourites';
-/** Three leaves on a slope: what a first visit starts with. */
-const FIRST = 'BWMkXfr2D_IYEToBwFgGb3KU6gb2MDlgSKb9K9EfAKOtT4SLtOh7Xv7QRa5YFpbu-Sw-8_nQVNT1jqjccFpFeqXu7X2gtD';
+/** Laths that gather into one foot like a basket: what a first visit starts with. */
+const FIRST = 'BW5da7sT8merQvpZrHImbqUwowv6_6tEpe8hR';
 
 type Favourite = { code: string; picture: string };
 type Relative = { shell: Shell; mats: Mats; picture: string };

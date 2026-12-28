@@ -23,6 +23,24 @@ export const groundHeight = (garden: number, x: number, y: number): number => {
   return 0;
 };
 
+/** At least every second lath stays; with fewer, a mat falls apart into its outline. */
+const OPENEST = 0.25;
+
+/** An even pattern is 0.6. Laths always gather towards the feet, where the forces run together. */
+const lathDensity = (plan: MatPlan, x: number, y: number): number => {
+  const { rhythm, size, feet, trunk } = plan;
+  if (rhythm.strength === 0) return 0.6;
+  const place = rhythm.rings ? Math.hypot(x, y) : x * Math.cos(rhythm.turn) + y * Math.sin(rhythm.turn);
+  const wave = Math.cos((place / size) * rhythm.waves * Math.PI);
+  const base = 0.75 - rhythm.openness * 0.5 + rhythm.strength * 0.45 * wave;
+  const near = feet.map((foot, f) => {
+    if (!foot) return 0;
+    const [fx, fy] = footPlace(plan, f);
+    return Math.exp(-((x - fx) ** 2 + (y - fy) ** 2) / 2);
+  });
+  return Math.max(OPENEST, Math.min(1, base + 0.5 * Math.max(...near, trunk ? Math.exp(-(x * x + y * y) / 2) : 0)));
+};
+
 /** Whether the line from `a` to `b` passes through triangle `p`, `q`, `r` (offsets into `P`). */
 const passesThrough = (P: Float64Array, a: number, b: number, p: number, q: number, r: number): boolean => {
   /** Six times the volume of a tetrahedron; its sign tells on which side the last corner lies. */
@@ -55,8 +73,13 @@ export class Mats {
   /** Crossings held on a pole or on the ground. */
   readonly feet: number[] = [];
   readonly matOf: number[] = [];
+  /** Column and row of every crossing on its own mat, two numbers each. */
+  readonly lattice: number[] = [];
+  /** How many laths there are around every crossing, from {@link OPENEST} to 1 (dense). */
+  readonly density: number[] = [];
+  readonly plans: MatPlan[];
   /** Corners of the squares between laths, for telling where one mat meets another. */
-  private readonly squares: [number, number, number, number][] = [];
+  readonly squares: [number, number, number, number][] = [];
   steps = 0;
 
   private readonly bends: number[] = [];
@@ -70,7 +93,8 @@ export class Mats {
   constructor(shell: Shell) {
     this.garden = shell.garden;
     const start: number[] = [];
-    readShell(shell).forEach((plan, m) => this.layOut(plan, m, start));
+    this.plans = readShell(shell);
+    this.plans.forEach((plan, m) => this.layOut(plan, m, start));
     this.position = Float64Array.from(start);
     this.velocity = new Float64Array(start.length);
     this.before = new Float64Array(start.length);
@@ -104,6 +128,8 @@ export class Mats {
       const around = [at(i + 1, j), at(i - 1, j), at(i, j + 1), at(i, j - 1)] as const;
       this.neighbours.push(around);
       this.matOf.push(mat);
+      this.lattice.push(i, j);
+      this.density.push(lathDensity(plan, x, y));
       const corner = at(i + 1, j + 1);
       if (around[0] !== undefined && around[2] !== undefined && corner !== undefined) this.squares.push([k, around[0], corner, around[2]]);
       for (const [layer, next, previous] of [[0, around[0], around[1]], [1, around[2], around[3]]] as const) {

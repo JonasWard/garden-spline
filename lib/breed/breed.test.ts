@@ -1,7 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 
 import { cross, fromCode, MAT_LENGTH, mutate, type Random, randomShell, type Shell, toCode } from './genes';
-import { groundHeight, LATH_SPACING, raise } from './mat';
+import { visibleLaths } from './laths';
+import { groundHeight, LATH_SPACING, Mats, raise, TIGHT_BEND } from './mat';
+
+/** Raising many shells takes a while on a slow machine. */
+setDefaultTimeout(60_000);
 
 /** Repeatable random numbers. */
 const seeded = (seed: number): Random => () => {
@@ -28,7 +32,7 @@ describe('genes', () => {
   test('a shell survives being written into a link', () => {
     for (const shell of shells) {
       expect(fromCode(toCode(shell))).toEqual(shell);
-      expect(toCode(shell).length).toBeLessThan(100);
+      expect(toCode(shell).length).toBeLessThan(115);
     }
   });
 
@@ -66,7 +70,8 @@ describe('mats', () => {
   test('enough random shells can be bent', () => expect(shells.length).toBe(6));
 
   test('the same link raises exactly the same shell', () => {
-    for (const shell of shells.slice(0, 3)) expect(raise(fromCode(toCode(shell))!).position).toEqual(raise(shell).position);
+    const bytes = (shell: Shell) => Buffer.from(raise(shell).position.buffer);
+    for (const shell of shells.slice(0, 3)) expect(bytes(fromCode(toCode(shell))!).equals(bytes(shell))).toBe(true);
   });
 
   test('mats in a group lie on each other without passing through', () => {
@@ -97,5 +102,51 @@ describe('mats', () => {
       const total = laths.length / 2;
       expect(total * LATH_SPACING).toBeGreaterThan(40);
     }
+  });
+});
+
+describe('lath pattern', () => {
+  const random = seeded(12);
+  const many = Array.from({ length: 60 }, () => new Mats(randomShell(random)));
+
+  test('an even pattern shows every lath once', () => {
+    const even = many.filter(({ plans }) => plans.every((plan) => plan.rhythm.strength === 0));
+    expect(even.length).toBeGreaterThan(5);
+    for (const mats of even) expect(visibleLaths(mats).length).toBe(mats.laths.length / 2);
+  });
+
+  test('patterns range from open to dense', () => {
+    const shares = many.map((mats) => visibleLaths(mats).length / (mats.laths.length / 2));
+    expect(Math.min(...shares)).toBeLessThan(0.75);
+    expect(Math.max(...shares)).toBeGreaterThan(1.6);
+  });
+
+  test('every lath belongs to one connected mat', () => {
+    for (const mats of many) {
+      const root = mats.matOf.map((_, k) => k);
+      const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
+      const used = new Set<number>();
+      for (const { from, to } of visibleLaths(mats)) {
+        for (const k of [...from, ...to]) {
+          used.add(k);
+          root[find(k)] = find(from[0]);
+        }
+      }
+      expect(new Set([...used].map(find)).size).toBeLessThanOrEqual(new Set([...used].map((k) => mats.matOf[k])).size);
+    }
+  });
+
+  test('laths are doubled only where the finished shell bends most', () => {
+    const shells = working(8, 21).map(raise);
+    let doubled = 0;
+    for (const mats of shells) {
+      for (const { from, to, layer } of visibleLaths(mats)) {
+        if (layer < 2) continue;
+        doubled++;
+        const { doubleFrom } = mats.plans[mats.matOf[from[0]]!]!;
+        expect(Math.max(mats.bend[from[0]]!, mats.bend[to[0]]!)).toBeGreaterThan(doubleFrom! * TIGHT_BEND);
+      }
+    }
+    expect(doubled).toBeGreaterThan(20);
   });
 });

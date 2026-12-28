@@ -10,7 +10,7 @@ const FEET = 8;
 /** Position of each gene in the row; eight feet of two numbers each follow. */
 const GENES = [
   'feet', 'size', 'lobes', 'sharpness', 'length', 'turn', 'grain', 'push', 'twist', 'trunk', 'opening', 'openingX', 'openingY',
-  'direction', 'distance'
+  'direction', 'distance', 'rhythm', 'rhythmTurn', 'rhythmWaves', 'openness', 'doubling'
 ] as const;
 type Gene = (typeof GENES)[number];
 export const MAT_LENGTH = GENES.length + FEET * 2;
@@ -18,6 +18,9 @@ export const MAT_LENGTH = GENES.length + FEET * 2;
 const AROUND: Gene[] = ['turn', 'grain'];
 
 export type Foot = { push: number; lift: number };
+
+/** How the laths gather and spread: in waves across the mat, or in rings around its middle. */
+export type Rhythm = { strength: number; turn: number; waves: number; rings: boolean; openness: number };
 
 export type MatPlan = {
   /** Outline: `feet` lobes around the centre, stretched along one axis. */
@@ -34,6 +37,9 @@ export type MatPlan = {
   opening: { x: number; y: number; radius: number } | null;
   /** Middle on the ground and the tips up, like an open flower. */
   trunk: boolean;
+  rhythm: Rhythm;
+  /** Share of the bend limit from which laths are doubled; `null` for a single layer everywhere. */
+  doubleFrom: number | null;
   /** `null` where a tip hangs free. */
   feet: (Foot | null)[];
 };
@@ -72,6 +78,15 @@ const readMat = (row: number[], mats: number): MatPlan => {
           }
         : null,
     trunk,
+    rhythm: {
+      // About a third of the mats keep an even pattern.
+      strength: Math.max(0, between('rhythm', -0.5, 1)),
+      turn: part('rhythmTurn') * Math.PI,
+      waves: between('rhythmWaves', 0.4, 2.2),
+      rings: part('rhythmTurn') > 0.6,
+      openness: part('openness')
+    },
+    doubleFrom: part('doubling') > 0.45 ? between('doubling', 1.6, 0.5) : null,
     feet
   };
 };
