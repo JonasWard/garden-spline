@@ -2,9 +2,17 @@
 
 import { Component, type ReactNode } from 'react';
 
+/** Checked up front: a missing WebGL surfaces outside React, where an error boundary cannot catch it. */
+const hasWebGl = (): boolean => {
+  if (typeof document === 'undefined') return true;
+  const context = document.createElement('canvas').getContext('webgl2');
+  context?.getExtension('WEBGL_lose_context')?.loseContext();
+  return context !== null;
+};
+
 /** Keeps settings and the share link usable when the 3D view cannot start or stops with an error. */
 export class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
+  override state = { failed: !hasWebGl() };
 
   static getDerivedStateFromError() {
     return { failed: true };
@@ -25,7 +33,7 @@ export class SceneBoundary extends Component<{ children: ReactNode }, { failed: 
         <button
           type="button"
           className="min-h-11 rounded-lg bg-[#f3d5a3] px-4 font-medium text-[#1a1a1a]"
-          onClick={() => this.setState({ failed: false })}
+          onClick={() => this.setState({ failed: !hasWebGl() })}
         >
           Try again
         </button>
