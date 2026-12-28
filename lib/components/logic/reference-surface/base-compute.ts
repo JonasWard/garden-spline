@@ -5,6 +5,10 @@ import { FiniteLine2D } from '../geometry/line2d';
 const getUVRange = ({ m, n, dX, dY }: ReferenceSurfaceBase = DEFAULT_SURFACE_BASE): Vector2 =>
   new Vector2(dX * n, dY * m);
 
+/** Overall size of the untouched grid (m), free of rounding noise. */
+export const getWidth = ({ n, dX }: ReferenceSurfaceBase): number => Number((n * dX).toFixed(4));
+export const getDepth = ({ m, dY }: ReferenceSurfaceBase): number => Number((m * dY).toFixed(4));
+
 const getUVDiagonal = (referenceSurface: ReferenceSurfaceBase): Vector2 => getUVRange(referenceSurface);
 
 export const getUVBottomLeft = (referenceSurface: ReferenceSurfaceBase): Vector2 =>

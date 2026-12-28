@@ -1,7 +1,14 @@
 import { Vector2 } from 'three';
 
+/** Whole pattern repeats over the surface; `along` is chosen for the most regular cells when `null`. */
+export type PatternFit = { across: number; along: number | null };
+
+export const PATTERN_FIT_MIN_MAX = { min: 1, max: 200 };
+
 type AxisBase = {
+  /** Repeat size in metres; not used while `fit` is set. */
   globalSize: number;
+  fit?: PatternFit | null;
 };
 
 export type TriType = AxisBase & {

@@ -13,6 +13,10 @@ import {
 const V2_DEFAULT =
   'AkYmNEJUlSDPufaWL6H0HCL6H0HCrVn2li-h9BwgvofQcIvofRLC-h9EsAvofRLC-h9EsC-h9BwgvofQcLPtaqWL6H0HCL6H0HCrVWqliMYOmU';
 
+/** Written by version 3 of the app and cut to version 2, for the first grid width that fills its last character. */
+const V2_ON_BOUNDARY = 'AkYmMgGMYwQAjGDpl';
+const V2_ON_BOUNDARY_COLUMNS = 3;
+
 describe('configurator link state', () => {
   test('default state survives a round trip', () => {
     const state = createDefaultConfiguratorState();
@@ -28,19 +32,30 @@ describe('configurator link state', () => {
   });
 
   test('version 2 links that end exactly on a character boundary open', () => {
+    // A narrow grid with untouched points; version 3 needed one more character for its extra flag.
     const base = createDefaultConfiguratorState();
-    const opened = [1, 2, 3, 4, 5, 6].filter((n) => {
-      const referenceSurfaceBase = { n, m: 1, dX: 1, dY: 1 };
-      const v3 = encodeConfiguratorState({
+    expect(loadConfiguratorState(V2_ON_BOUNDARY)).toEqual({
+      readable: true,
+      state: {
         ...base,
+        referenceSurfaceBase: { n: V2_ON_BOUNDARY_COLUMNS, m: 1, dX: 1, dY: 1 },
+        controlPointDeltas: emptyControlPointDeltas({ n: V2_ON_BOUNDARY_COLUMNS, m: 1, dX: 1, dY: 1 })
+      }
+    });
+  });
+
+  test('a fitted pattern and an overall size that does not divide evenly are kept', () => {
+    const base = createDefaultConfiguratorState();
+    for (const fit of [{ across: 12, along: null }, { across: 200, along: 1 }]) {
+      const referenceSurfaceBase = { n: 7, m: 3, dX: 10 / 7, dY: 4.01 / 3 };
+      const state = {
+        ...base,
+        axisType: { ...base.axisType, fit },
         referenceSurfaceBase,
         controlPointDeltas: emptyControlPointDeltas(referenceSurfaceBase)
-      });
-      // Version 2 lacked the last flag, so it was one character shorter when that flag needed its own.
-      const v2 = v3.replace(/^A0/, 'Ak').slice(0, -1);
-      return loadConfiguratorState(v2).readable;
-    });
-    expect(opened.length).toBeGreaterThan(0);
+      };
+      expect(decodeConfiguratorState(encodeConfiguratorState(state))).toEqual(state);
+    }
   });
 
   test('damaged links fall back to the default and say so', () => {
