@@ -4,6 +4,7 @@ import { type AxisRay, type AxisType, PATTERN_FIT_MIN_MAX } from '../../types/ax
 import type { ReferenceSurfaceBase } from '../../types/reference-surface';
 import { getDepth, getWidth } from '../reference-surface/base-compute';
 import { getBaseAxisRays } from './base-compute';
+import type { EdgeRule } from './populate-uv-box';
 
 /** Height of one repeat for a repeat one unit wide: rows of the triangular grid are closer together. */
 const REPEAT_HEIGHT: Record<AxisType['type'], number> = { tri: Math.sqrt(3) / 2, hex: Math.sqrt(3) / 2, quad: 1, octagonal: 1 };
@@ -50,12 +51,13 @@ export type PatternLayout = {
   area: ReferenceSurfaceBase;
   /** Metres per unit of `rays`, in x and y. */
   scale: Vector2;
+  edgeRule: EdgeRule;
 };
 
 /** Base rays with the area they fill: metres as they are, or whole repeats stretched onto the surface. */
 export const getPatternLayout = (axis: AxisType, surface: ReferenceSurfaceBase): PatternLayout => {
   const fitted = getFittedRepeats(axis, surface);
-  if (!fitted) return { rays: getBaseAxisRays(axis), area: surface, scale: new Vector2(1, 1) };
+  if (!fitted) return { rays: getBaseAxisRays(axis), area: surface, scale: new Vector2(1, 1), edgeRule: 'as-published' };
 
   const { n, m } = surface;
   const width = fitted.across;
@@ -64,6 +66,7 @@ export const getPatternLayout = (axis: AxisType, surface: ReferenceSurfaceBase):
   return {
     rays: getBaseAxisRays({ ...axis, globalSize: 1 }).map((ray) => ({ ...ray, origin: ray.origin.clone().add(start) })),
     area: { n, m, dX: width / n, dY: depth / m },
-    scale: new Vector2((n * surface.dX) / width, (m * surface.dY) / depth)
+    scale: new Vector2((n * surface.dX) / width, (m * surface.dY) / depth),
+    edgeRule: 'keep'
   };
 };

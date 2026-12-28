@@ -38,3 +38,15 @@ links.forEach((recorded, i) => {
     }
   });
 });
+
+/** Laths exactly on an edge, where the last digit of the spacing decides whether they are drawn. */
+test.each([
+  ['A0TmOjGMgTgAAAAAAAAAAGIY1Q', 80],
+  ['A0JmOAB0MRAAAAjGDplQ', 32],
+  ['A8JmMrG0NjAAAAAAAAAIxg6ZU', 200]
+])('version 3 link %s keeps its number of laths', (link, count) => {
+  const opened = decodeConfiguratorState(link);
+  for (const { axisType, referenceSurfaceBase } of [opened, decodeConfiguratorState(encodeConfiguratorState(opened))]) {
+    expect(get2DVisualisation(axisType, referenceSurfaceBase).length).toBe(count);
+  }
+});

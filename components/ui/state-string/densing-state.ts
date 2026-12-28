@@ -23,7 +23,7 @@ import {
   CONTROL_POINT_DELTA_PRECISION
 } from '@/lib/components/logic/reference-surface/control-point-deltas';
 import { type AxisType, PATTERN_FIT_MIN_MAX, type PatternFit } from '@/lib/components/types/axis';
-import { getDepth, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
+import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
 import type { BeamType } from '@/lib/components/types/beam';
 import { BEAM_STACK_MIN_MAX } from '@/lib/components/types/beam';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
@@ -217,7 +217,7 @@ const roundValues = <T extends object>(values: T): T =>
 
 export const denseToConfiguratorState = (dense: DenseConfiguratorState): ConfiguratorState => {
   const { n, m, width, depth } = roundValues(dense.extent);
-  const referenceSurfaceBase = { n, m, dX: width / n, dY: depth / m };
+  const referenceSurfaceBase = { n, m, dX: getSpacing(width, n), dY: getSpacing(depth, m) };
   assertControlPointDeltaCount(referenceSurfaceBase, dense.controlPointDeltas);
   return {
     axisType: { ...roundValues(dense.axisType), fit: dense.patternFit },

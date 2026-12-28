@@ -3,12 +3,14 @@ import { ReferenceSurfaceBase } from '../../types/reference-surface';
 import { AxisLine, AxisRay } from '../../types/axis';
 import {
   areParallelOrAntiParallel,
+  evaluateFiniteLineAt,
   evaluateParameterAt,
   getPointsOnInfiniteLineInRange,
   InfiniteLine2D,
   infiniteLineIntersection,
   lineInfineLineIntersection2D
 } from '../geometry/line2d';
+import { isPointInside } from '../geometry/polygon2d';
 import { getUVBottomLeft, getUVCorners, getUVTopRight } from '../reference-surface/base-compute';
 
 /** Shorter lines are rounding leftovers, not beams (m). */
@@ -68,14 +70,17 @@ const getTrimmedAxisLineBetweenLines = (
   return [[start, end]];
 };
 
-/** With tolerance, because the laths of a fitted pattern lie exactly on the edges. */
-const lineIsInUVBox = ([start, end]: AxisLine, rS: ReferenceSurfaceBase): boolean => {
+/** Whether laths lying exactly on an edge are always kept, or decided by rounding as in published links. */
+export type EdgeRule = 'keep' | 'as-published';
+
+const lineIsInUVBox = ([start, end]: AxisLine, rS: ReferenceSurfaceBase, edgeRule: EdgeRule): boolean => {
+  if (edgeRule === 'as-published') return isPointInside(getUVCorners(rS), evaluateFiniteLineAt({ start, end }, 0.5)!);
   const { x, y } = start.clone().add(end).multiplyScalar(0.5);
   const { x: maxX, y: maxY } = getUVTopRight(rS);
   return Math.abs(x) < maxX + MIN_LINE_LENGTH && Math.abs(y) < maxY + MIN_LINE_LENGTH;
 };
 
-export const populateUVBox = (axis: AxisRay, rS: ReferenceSurfaceBase): AxisLine[] => {
+export const populateUVBox = (axis: AxisRay, rS: ReferenceSurfaceBase, edgeRule: EdgeRule): AxisLine[] => {
   const infiniteLines = findInfiniteLine2dForAxisRayInUVBox(axis, rS);
   const uvBoxLimits = getUVBoxAxisLimits(rS);
 
@@ -101,5 +106,5 @@ export const populateUVBox = (axis: AxisRay, rS: ReferenceSurfaceBase): AxisLine
   }
 
   // drop lines outside the uv box, and the empty leftovers of lines that only touch a corner
-  return axisLines.filter((line) => line[0].distanceTo(line[1]) > MIN_LINE_LENGTH && lineIsInUVBox(line, rS));
+  return axisLines.filter((line) => line[0].distanceTo(line[1]) > MIN_LINE_LENGTH && lineIsInUVBox(line, rS, edgeRule));
 };

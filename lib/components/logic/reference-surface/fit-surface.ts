@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 
 import type { ReferenceSurface, ReferenceSurfaceBase } from '../../types/reference-surface';
+import { getDepth, getSpacing, getWidth } from './base-compute';
 import { absoluteToControlPointDeltas, type ControlPointDeltas } from './control-point-deltas';
 import { createReferenceSurfaceSampler } from './sample-surface';
 
@@ -36,7 +37,7 @@ export const changeDivisions = (
   surface: ReferenceSurface,
   { n, m }: Pick<ReferenceSurfaceBase, 'n' | 'm'>
 ): { base: ReferenceSurfaceBase; deltas: ControlPointDeltas } => {
-  const base = { n, m, dX: (surface.n * surface.dX) / n, dY: (surface.m * surface.dY) / m };
+  const base = { n, m, dX: getSpacing(getWidth(surface), n), dY: getSpacing(getDepth(surface), m) };
   const sampler = createReferenceSurfaceSampler(surface);
   const normal = new Vector3();
   const targets = Array.from({ length: (n + 1) * (m + 1) }, (_, k) => {

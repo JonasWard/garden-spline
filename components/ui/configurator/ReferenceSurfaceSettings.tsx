@@ -1,4 +1,4 @@
-import { getDepth, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
+import { getDepth, getSpacing, getWidth } from '@/lib/components/logic/reference-surface/base-compute';
 import type { ReferenceSurfaceBase } from '@/lib/components/types/reference-surface';
 import { NumericInput } from '../shared/NumericInput';
 
@@ -27,13 +27,13 @@ export const ReferenceSurfaceSettings: React.FC<ReferenceSurfaceSettingsProps> =
         {...sizeLimits}
         label="Width (m)"
         value={getWidth(surface)}
-        onChange={(width) => setReferenceSurface({ ...surface, dX: toCentimetres(width) / surface.n })}
+        onChange={(width) => setReferenceSurface({ ...surface, dX: getSpacing(toCentimetres(width), surface.n) })}
       />
       <NumericInput
         {...sizeLimits}
         label="Depth (m)"
         value={getDepth(surface)}
-        onChange={(depth) => setReferenceSurface({ ...surface, dY: toCentimetres(depth) / surface.m })}
+        onChange={(depth) => setReferenceSurface({ ...surface, dY: getSpacing(toCentimetres(depth), surface.m) })}
       />
       <NumericInput
         {...divisionLimits}

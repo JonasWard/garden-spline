@@ -24,11 +24,11 @@ export function getStackBeamNormalOffset(
 
 /** Lines of every base axis ray on the flat surface (m), each tagged with its in-stack slot. */
 export function getAxisStackGroups(axis: AxisType, referenceSurface: ReferenceSurfaceBase): AxisStackGroup[] {
-  const { rays, area, scale } = getPatternLayout(axis, referenceSurface);
+  const { rays, area, scale, edgeRule } = getPatternLayout(axis, referenceSurface);
   const order = STACK_BEAM_ORDER[axis.type];
   return rays.map((ray, rayIndex) => ({
     orderInStack: order[rayIndex]!,
-    lines: populateUVBox(ray, area).map(([start, end]): AxisLine => [start.multiply(scale), end.multiply(scale)])
+    lines: populateUVBox(ray, area, edgeRule).map(([start, end]): AxisLine => [start.multiply(scale), end.multiply(scale)])
   }));
 }
 
