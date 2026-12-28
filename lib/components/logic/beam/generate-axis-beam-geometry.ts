@@ -78,58 +78,72 @@ export function beamCrossSectionFrame(
   }
 }
 
-const RING_OFFSETS: [number, number][] = [
+/** Cross-section corners as (width, height) signs, in order around the beam seen from its end. */
+const RING_OFFSETS = [
   [-1, -1],
   [1, -1],
   [1, 1],
   [-1, 1]
-];
+] as const;
+
+/** Outward direction of the side between corner `k` and `k + 1`, as (width, height) signs. */
+const SIDE_NORMALS = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0]
+] as const;
+
+export type BeamMeshData = { positions: number[]; normals: number[]; indices: number[] };
 
 /**
- * Appends vertices and indices for one open quad-strip beam along `samples`.
- * @returns next global vertex index after this strip.
+ * Appends one closed rectangular beam along `samples`, facing outward.
+ * Sides and ends have their own vertices, so edges stay crisp when shaded.
  */
-export function appendBeamQuadStripGeometry(
+export function appendBeamGeometry(
   samples: LiftedBeamSample[],
   halfWidth: number,
   halfHeight: number,
-  positions: number[],
-  indices: number[],
-  vertexBase: number,
-  /** Displaces the strip along surface normal (stack layers). */
+  { positions, normals, indices }: BeamMeshData,
+  /** Displaces the beam along the surface normal (stack layers). */
   normalOffset = 0
-): number {
+): void {
   const count = samples.length;
-  if (count < 2) return vertexBase;
+  if (count < 2) return;
 
   const T = new Vector3();
-  const Tproj = new Vector3();
-  const B = new Vector3();
-  const corner = new Vector3();
   const fallback = new Vector3();
+  const rings = samples.map(({ position, normal: N }, i) => {
+    const along = new Vector3();
+    const B = new Vector3();
+    beamCrossSectionFrame(samples, i, T, along, B, fallback);
+    const corners = RING_OFFSETS.map(([w, h]) =>
+      position
+        .clone()
+        .addScaledVector(B, w * halfWidth)
+        .addScaledVector(N, h * halfHeight + normalOffset)
+    );
+    return { corners, along, B, N };
+  });
 
-  for (let i = 0; i < count; i++) {
-    const { position: P, normal: N } = samples[i]!;
-    beamCrossSectionFrame(samples, i, T, Tproj, B, fallback);
+  const addVertex = (point: Vector3, normal: Vector3): number => {
+    positions.push(point.x, point.y, point.z);
+    normals.push(normal.x, normal.y, normal.z);
+    return positions.length / 3 - 1;
+  };
 
-    for (const [sx, sy] of RING_OFFSETS) {
-      const wb = sx * halfWidth;
-      const hn = sy * halfHeight;
-      corner.copy(P).addScaledVector(B, wb).addScaledVector(N, hn + normalOffset);
-      positions.push(corner.x, corner.y, corner.z);
-    }
-  }
+  SIDE_NORMALS.forEach(([w, h], k) => {
+    rings.forEach(({ corners, B, N }, i) => {
+      const normal = new Vector3().addScaledVector(B, w).addScaledVector(N, h);
+      const v0 = addVertex(corners[k]!, normal);
+      const v1 = addVertex(corners[(k + 1) % 4]!, normal);
+      if (i < count - 1) indices.push(v0, v1, v1 + 2, v0, v1 + 2, v0 + 2);
+    });
+  });
 
-  for (let i = 0; i < count - 1; i++) {
-    for (let k = 0; k < 4; k++) {
-      const k1 = (k + 1) % 4;
-      const v0 = vertexBase + i * 4 + k;
-      const v1 = vertexBase + i * 4 + k1;
-      const v2 = vertexBase + (i + 1) * 4 + k1;
-      const v3 = vertexBase + (i + 1) * 4 + k;
-      indices.push(v0, v3, v2, v0, v2, v1);
-    }
-  }
-
-  return vertexBase + count * 4;
+  const start = rings[0]!;
+  const end = rings[count - 1]!;
+  const [s0, s1, s2, s3] = start.corners.map((c) => addVertex(c, start.along.clone().negate())) as [number, number, number, number];
+  const [e0, e1, e2, e3] = end.corners.map((c) => addVertex(c, end.along)) as [number, number, number, number];
+  indices.push(s0, s2, s1, s0, s3, s2, e0, e1, e2, e0, e2, e3);
 }

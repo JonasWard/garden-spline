@@ -13,6 +13,9 @@ import {
 import { getUVBottomLeft, getUVCorners, getUVTopRight } from '../reference-surface/base-compute';
 import { isPointInside } from '../geometry/polygon2d';
 
+/** Shorter lines are rounding leftovers, not beams (m). */
+const MIN_LINE_LENGTH = 1e-6;
+
 export const makeInfiniteLine2d = (origin: Vector2, direction: Vector2): InfiniteLine2D => ({ origin, direction });
 
 export const getUVBoxAxisLimits = (rS: ReferenceSurfaceBase) => ({
@@ -96,6 +99,8 @@ export const populateUVBox = (axis: AxisRay, rS: ReferenceSurfaceBase): AxisLine
   }
 
   const corners = getUVCorners(rS);
-  // filter the lines that are not within the uv box
-  return axisLines.filter((line) => lineIsInUVBox(corners, line)) as AxisLine[];
+  // drop lines outside the uv box, and the empty leftovers of lines that only touch a corner
+  return axisLines.filter(
+    ([start, end]) => start.distanceTo(end) > MIN_LINE_LENGTH && lineIsInUVBox(corners, [start, end])
+  );
 };
