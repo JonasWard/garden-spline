@@ -95,8 +95,10 @@ export class Mats {
   readonly squares: [number, number, number, number][] = [];
   steps = 0;
 
-  private readonly bends: number[] = [];
-  private readonly held = new Map<number, [number, number, number]>();
+  /** Three crossings in a row on every lath. */
+  readonly bends: number[] = [];
+  /** Crossings kept in place, and where. */
+  readonly held = new Map<number, [number, number, number]>();
   private readonly free: Uint8Array;
   private readonly velocity: Float64Array;
   private readonly before: Float64Array;
