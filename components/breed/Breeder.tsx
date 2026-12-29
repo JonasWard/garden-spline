@@ -5,10 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { explain, judge, missing, type Verdict } from '@/lib/breed/build';
 import { type CuttingPlan, planCutting } from '@/lib/breed/cutting';
 import { labOf } from '@/lib/breed/curvature';
-import { shoppingList, toPdf, toSvg } from '@/lib/breed/drawing';
+import { describeModel, shoppingList, toModelPdf, toPdf, toSvg } from '@/lib/breed/drawing';
 import { GardenScene } from '@/lib/breed/garden-scene';
 import { cross, fromCode, GARDENS, mutate, randomShell, type Shell, toCode } from '@/lib/breed/genes';
 import type { View } from '@/lib/breed/lath-mesh';
+import { type ModelPlan, planModel } from '@/lib/breed/model';
 import { Mats, settled, STEPS } from '@/lib/breed/mat';
 import type { RaiseRequest, RaiseResult } from '@/lib/breed/raise.worker';
 
@@ -87,7 +88,7 @@ export const Breeder: React.FC = () => {
   const [wild, setWild] = useState(0.8);
   const [view, setView] = useState<View>('wood');
   const [copied, setCopied] = useState(false);
-  const [drawings, setDrawings] = useState<{ plan: CuttingPlan; picture: string } | null>(null);
+  const [drawings, setDrawings] = useState<{ plan: CuttingPlan; model: ModelPlan; picture: string } | null>(null);
 
   /** Everything the animation loop needs; it runs outside React. */
   const live = useRef({
@@ -351,11 +352,11 @@ export const Breeder: React.FC = () => {
   };
 
   const showDrawings = () => {
-    const { mats } = live.current;
-    if (!mats || drawings) return setDrawings(null);
+    const { mats, parent } = live.current;
+    if (!mats || !parent || drawings) return setDrawings(null);
     if (live.current.judged !== mats) check(mats);
     const plan = planCutting(mats, live.current.verdict!);
-    setDrawings({ plan, picture: `data:image/svg+xml,${encodeURIComponent(toSvg(plan))}` });
+    setDrawings({ plan, model: planModel(parent, mats), picture: `data:image/svg+xml,${encodeURIComponent(toSvg(plan))}` });
   };
   const save = (content: Blob, name: string) => {
     const link = document.createElement('a');
@@ -450,10 +451,15 @@ export const Breeder: React.FC = () => {
             <img src={drawings.picture} alt="The flat mat with every lath in place" />
             <p>
               To buy: {shoppingList(drawings.plan).slice(0, drawings.plan.blocks > 0 ? 4 : 3).map(([amount, thing]) => `${amount} ${thing.split(',')[0]}`).join(', ')}.
+              <br />
+              {describeModel(drawings.model)}
             </p>
             <div>
               <button type="button" className="is-main" onClick={async () => save(await toPdf(drawings.plan, address()), 'timber-shell.pdf')}>
                 Save PDF
+              </button>
+              <button type="button" onClick={async () => save(await toModelPdf(drawings.model, address()), 'table-model.pdf')}>
+                Save model
               </button>
               <button type="button" onClick={() => save(new Blob([toSvg(drawings.plan)], { type: 'image/svg+xml' }), 'timber-shell.svg')}>
                 Save SVG
