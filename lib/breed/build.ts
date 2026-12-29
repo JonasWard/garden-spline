@@ -13,14 +13,14 @@ const SPOTS = 0.01;
 
 /** Stretch in percent at every crossing where a lath that is really there bends, and 0 elsewhere. */
 export const stretch = (mats: Mats, [thickness, width]: LathSize): Float32Array => {
-  const { position: P, normal, bends } = mats;
+  const { position: P, normal, bends, size } = mats;
   const piece = (a: number, b: number) => a * 100_000 + b;
   const there = new Set(visibleLaths(mats).flatMap(({ from, to, layer }) => (layer < 2 && from[0] === from[1] ? [piece(from[0], to[0])] : [])));
   const result = new Float32Array(mats.matOf.length);
   for (let n = 0; n < bends.length; n += 3) {
     const [a, b, c] = [bends[n]!, bends[n + 1]!, bends[n + 2]!];
     if (!there.has(piece(a, b)) || !there.has(piece(b, c))) continue;
-    const curve = [0, 1, 2].map((x) => (P[3 * a + x]! + P[3 * c + x]! - 2 * P[3 * b + x]!) / LATH_SPACING ** 2);
+    const curve = [0, 1, 2].map((x) => (P[3 * a + x]! + P[3 * c + x]! - 2 * P[3 * b + x]!) / LATH_SPACING ** 2 / size);
     const flat = curve.reduce((sum, value, x) => sum + value * normal[3 * b + x]!, 0);
     const sideways = Math.sqrt(Math.max(0, curve.reduce((sum, value) => sum + value * value, 0) - flat * flat));
     // Half of each side in metres, in percent; both add up in one corner of the lath.

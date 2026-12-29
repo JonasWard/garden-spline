@@ -1,5 +1,5 @@
 import { chain, type Piece, RING, visibleLaths } from './laths';
-import { groundHeight, LATH_SPACING, type Mats } from './mat';
+import { LATH_SPACING, type Mats } from './mat';
 
 /** Wood beyond the first and last crossing, so that the bolt there does not split the end (m). */
 export const OVERHANG = 0.05;
@@ -29,13 +29,16 @@ export type Foot = {
   lift: number;
 };
 
-export type CuttingPlan = { laths: Lath[]; feet: Foot[]; bolts: number; seam: number | null; mats: number };
+export type CuttingPlan = { laths: Lath[]; feet: Foot[]; bolts: number; seam: number | null; mats: number; /** Between crossings (m). */ spacing: number };
 
 const LAYER_NAMES = ['B', 'A', 'D', 'D', 'R'] as const;
 
 /** Everything needed to saw, lay out and raise a finished shell. */
 export const planCutting = (shell: Mats): CuttingPlan => {
-  const { flat, matOf, position: P, seam, rings, garden } = shell;
+  const { matOf, rings, size } = shell;
+  const [P, flat] = [shell.position.map((value) => value * size), shell.flat.map((value) => value * size)];
+  const seam = shell.seam === null ? null : shell.seam * size;
+  const spacing = LATH_SPACING * size;
   const pieces = visibleLaths(shell);
   const middle = ([a, b]: Piece['from']): Point => {
     // The two crossings of one end can lie on either side of the seam.
@@ -62,7 +65,7 @@ export const planCutting = (shell: Mats): CuttingPlan => {
         name: number(mat, LAYER_NAMES[layer]!),
         mat,
         layer: LAYER_NAMES[layer]!,
-        length: whole.length * LATH_SPACING + 2 * OVERHANG,
+        length: whole.length * spacing + 2 * OVERHANG,
         pieces: whole.map(onFlat)
       };
     })
@@ -104,10 +107,10 @@ export const planCutting = (shell: Mats): CuttingPlan => {
       place: [flat[2 * k]!, flat[2 * k + 1]!],
       east,
       north,
-      lift: Math.max(0, height - groundHeight(garden, east, north))
+      lift: Math.max(0, height - shell.ground(east / size, north / size) * size)
     };
   });
-  return { laths, feet, bolts, seam, mats };
+  return { laths, feet, bolts, seam, mats, spacing };
 };
 
 /** Laths of equal length together, longest first. */

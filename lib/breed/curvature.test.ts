@@ -8,7 +8,7 @@ const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(val
 
 /** Median degree and type of a flat mat laid over a surface; `skew` pushes the crossings out of square. */
 const over = (height: (x: number, y: number) => number, skew = 0) => {
-  const mats = new Mats({ garden: 0, tower: false, mats: [new Array<number>(MAT_LENGTH).fill(20)] });
+  const mats = new Mats({ garden: 0, tower: false, large: false, mats: [new Array<number>(MAT_LENGTH).fill(20)] });
   const [sin, cos] = [Math.sin(skew), Math.cos(skew)];
   for (let k = 0; k < mats.matOf.length; k++) {
     const [i, j] = [mats.lattice[2 * k]! / 2, mats.lattice[2 * k + 1]! / 2];
@@ -37,7 +37,7 @@ describe('surface bending', () => {
   }
 
   test('a tower that has not been shaped yet is single curved', () => {
-    const tower = new Mats({ garden: 0, tower: true, mats: [new Array<number>(16).fill(0)] });
+    const tower = new Mats({ garden: 0, tower: true, large: false, mats: [new Array<number>(16).fill(0)] });
     tower.measure();
     const all = surfaceBending(tower);
     const crossings = tower.matOf.map((_, k) => k);

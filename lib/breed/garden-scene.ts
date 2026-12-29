@@ -172,16 +172,18 @@ export class GardenScene {
   show(mats: Mats, view: View) {
     this.showGarden(mats.garden);
     const P = mats.position;
+    this.laths.scale.setScalar(mats.size);
+    this.poles.scale.setScalar(mats.size);
     this.laths.geometry.dispose();
     this.laths.geometry = lathGeometry(mats, view);
 
     this.poles.clear();
     for (const k of mats.feet) {
       const [x, y, z] = [P[3 * k]!, P[3 * k + 1]!, P[3 * k + 2]!];
-      const length = z - groundHeight(mats.garden, x, y);
-      if (length < 0.15) continue;
+      const length = z - mats.ground(x, y);
+      if (length * mats.size < 0.15) continue;
       const pole = new THREE.Mesh(POLE, this.pole);
-      pole.scale.set(1, 1, length);
+      pole.scale.set(1 / mats.size, 1 / mats.size, length);
       pole.position.set(x, y, z - length / 2);
       pole.castShadow = true;
       this.poles.add(pole);

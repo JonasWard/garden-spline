@@ -104,8 +104,8 @@ export const pulling = (position: ArrayLike<number>, cables: [number, number][],
 
 /** Largest movement under its own weight as a share of the height. Only counts the main laths. */
 export const sag = (mats: Mats, [thickness, width]: LathSize, layers: 1 | 2 = 1, braced = true): number => {
-  const { position, bends, squares, rings, held, matOf } = mats;
-  const [t, w, h] = [thickness / 1000, width / 1000, LATH_SPACING];
+  const { position, bends, squares, rings, held, matOf, size } = mats;
+  const [t, w, h] = [thickness / 1000, width / 1000, LATH_SPACING * size];
   const along = (layers * STIFFNESS * t * w) / h;
   const bending = ((layers === 2 ? DOUBLE : 1) * STIFFNESS * w * t ** 3) / 12 / h ** 3;
   const weight = new Float64Array(matOf.length);
@@ -126,7 +126,7 @@ export const sag = (mats: Mats, [thickness, width]: LathSize, layers: 1 | 2 = 1,
   for (const { crossings } of rings) crossings.forEach((a, n) => springs.push({ crossings: [a, crossings[(n + 1) % crossings.length]!], along }));
 
   const cables = braced ? squares.flatMap(([a, b, c, d]): [number, number][] => [[a, c], [b, d]]) : [];
-  const lengths = cables.map(([a, b]) => Math.hypot(...[0, 1, 2].map((c) => position[3 * a + c]! - position[3 * b + c]!)));
+  const lengths = cables.map(([a, b]) => size * Math.hypot(...[0, 1, 2].map((c) => position[3 * a + c]! - position[3 * b + c]!)));
   let pulled = new Set(cables);
   let moved = new Float64Array(0);
   for (let round = 0; round < CABLE_ROUNDS; round++) {

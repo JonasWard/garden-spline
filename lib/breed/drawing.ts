@@ -131,7 +131,7 @@ export const toPdf = async (plan: CuttingPlan, address: string): Promise<Blob> =
   const total = laths.reduce((sum, { length }) => sum + length, 0);
   page.setTextColor('#1f1a14').setFontSize(16).text('Laths and feet', margin, margin + 5);
   page.setFontSize(9);
-  page.text(`${laths.length} laths, ${total.toFixed(0)} m in all. ${bolts} bolts where laths cross. Lath 5 × 3 cm, crossings every 50 cm, 5 cm beyond the last one.`, margin, margin + 11);
+  page.text(`${laths.length} laths, ${total.toFixed(0)} m in all. ${bolts} bolts where laths cross. Crossings every ${(plan.spacing * 100).toFixed(0)} cm along a lath, 5 cm beyond the last one.`, margin, margin + 11);
   page.text('Laths longer than your timber have to be joined. This is a shape study, not an engineering check: weight, wind and snow are not included.', margin, margin + 15.5);
 
   const column = (width - 2 * margin) / 2 - 6;

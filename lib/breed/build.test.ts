@@ -12,7 +12,7 @@ const gravity = 9.81;
 describe('bends', () => {
   /** A mat bent over a barrel, its laths along and across the axis. */
   const barrel = (radius: number) => {
-    const mats = new Mats({ garden: 0, tower: false, mats: [new Array<number>(MAT_LENGTH).fill(20)] });
+    const mats = new Mats({ garden: 0, tower: false, large: false, mats: [new Array<number>(MAT_LENGTH).fill(20)] });
     for (let k = 0; k < mats.matOf.length; k++) {
       const angle = (mats.lattice[2 * k]! * 0.5) / radius;
       mats.position.set([Math.sin(angle) * radius, mats.lattice[2 * k + 1]! * 0.5, Math.cos(angle) * radius], 3 * k);

@@ -62,7 +62,9 @@ const passesThrough = (P: Float64Array, a: number, b: number, p: number, q: numb
  */
 export class Mats {
   readonly garden: number;
-  /** x, y, z of every crossing. */
+  /** A large shell is simulated at normal size, on ground that is shrunk to match; this enlarges the result. */
+  readonly size: number;
+  /** x, y, z of every crossing, before enlarging by {@link size}. */
   readonly position: Float64Array;
   /** Pairs of crossings joined by a piece of lath. */
   readonly laths: number[] = [];
@@ -106,6 +108,7 @@ export class Mats {
 
   constructor(shell: Shell) {
     this.garden = shell.garden;
+    this.size = shell.large ? 1.5 : 1;
     const start: number[] = [];
     if (shell.tower) {
       const plan = readTower(shell.mats[0]!);
@@ -123,6 +126,11 @@ export class Mats {
     this.bend = new Float32Array(start.length / 3);
     this.free = new Uint8Array(start.length / 3).fill(1);
     for (const k of this.held.keys()) this.free[k] = 0;
+  }
+
+  /** Height of the ground, in the same measure as {@link position}. */
+  ground(x: number, y: number): number {
+    return groundHeight(this.garden, x * this.size, y * this.size) / this.size;
   }
 
   private layOut(plan: MatPlan, mat: number, start: number[]) {
@@ -164,12 +172,12 @@ export class Mats {
       const edge = Math.hypot(x / plan.length, y * plan.length) / plan.size;
       const [px, py] = [x + plan.x, y + plan.y];
       const height = plan.trunk ? 0.5 * edge * edge : 0.5 * (1 - edge * edge);
-      start.push(px, py, groundHeight(this.garden, px, py) + 0.1 + height + mat * 0.3);
+      start.push(px, py, this.ground(px, py) + 0.1 + height + mat * 0.3);
     });
 
     const hold = (n: number, x: number, y: number, lift: number) => {
       const [px, py] = [x + plan.x, y + plan.y];
-      this.held.set(first + n, [px, py, groundHeight(this.garden, px, py) + lift]);
+      this.held.set(first + n, [px, py, this.ground(px, py) + lift]);
     };
     plan.feet.forEach((foot, f) => {
       if (!foot) return;
@@ -240,10 +248,10 @@ export class Mats {
         if (previous[layer] !== undefined) this.bends.push(previous[layer], k, next[layer]);
       }
       const height = (j * width) / 2;
-      start.push(Math.cos(angle) * radius, Math.sin(angle) * radius, groundHeight(this.garden, 0, 0) + height);
+      start.push(Math.cos(angle) * radius, Math.sin(angle) * radius, this.ground(0, 0) + height);
       if (j > 1) return;
       const [x, y] = [Math.cos(angle) * radius * plan.base, Math.sin(angle) * radius * plan.base];
-      this.held.set(k, [x, y, groundHeight(this.garden, x, y) + height * 0.8]);
+      this.held.set(k, [x, y, this.ground(x, y) + height * 0.8]);
       if (j === 0) this.feet.push(k);
     });
 
@@ -385,7 +393,7 @@ export class Mats {
       }
       // Every few rounds is enough, and always last.
       for (let k = 0; k < free.length && round % 3 === 0; k++) {
-        if (free[k]) P[3 * k + 2] = Math.max(P[3 * k + 2]!, groundHeight(this.garden, P[3 * k]!, P[3 * k + 1]!));
+        if (free[k]) P[3 * k + 2] = Math.max(P[3 * k + 2]!, this.ground(P[3 * k]!, P[3 * k + 1]!));
       }
     }
     this.speed = 0;
@@ -419,7 +427,7 @@ export class Mats {
         P[q + 1]! -= y * move;
         P[q + 2]! -= z * move;
       }
-      for (let k = 0; k < P.length; k += 3) P[k + 2] = Math.max(P[k + 2]!, groundHeight(this.garden, P[k]!, P[k + 1]!));
+      for (let k = 0; k < P.length; k += 3) P[k + 2] = Math.max(P[k + 2]!, this.ground(P[k]!, P[k + 1]!));
     }
   }
 
@@ -451,12 +459,13 @@ export class Mats {
     }
   }
 
+  /** Real height above the ground (m). */
   get height(): number {
     let top = 0;
     for (let k = 0; k < this.free.length; k++) {
-      top = Math.max(top, this.position[3 * k + 2]! - groundHeight(this.garden, this.position[3 * k]!, this.position[3 * k + 1]!));
+      top = Math.max(top, this.position[3 * k + 2]! - this.ground(this.position[3 * k]!, this.position[3 * k + 1]!));
     }
-    return top;
+    return top * this.size;
   }
 
   /** Largest change in lath length as a share, leaving out the worst two percent. */
