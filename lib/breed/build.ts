@@ -46,21 +46,30 @@ export type Verdict = {
   lath: LathSize;
   /** Two layers of this lath with blocks between them, if one is too weak. */
   layers: 1 | 2;
-  /** Share of the bends that are too tight, and the sag as a share of the height. */
+  /** Share of the bends that are too tight. */
   tight: number;
-  sag: number;
+  /** Sag as a share of the height; `null` if the bends alone ruled the shell out. */
+  sag: number | null;
   works: boolean;
 };
 
-/** Whether a finished shell can be built from laths, bolts and cable bracing. Wind, snow and buckling are not checked. */
-export const judge = (mats: Mats): Verdict => {
+/**
+ * Whether a finished shell can be built from laths, bolts and cable bracing. Wind, snow and buckling are not checked. The
+ * weight takes longest and is skipped once the bends alone leave more {@link missing} than `goal`.
+ */
+export const judge = (mats: Mats, goal = Infinity): Verdict => {
   const lath = lathFor(mats) ?? THINNEST;
   const tight = tightShare(mats, lath);
+  if (missing({ tight, sag: null }) > goal) return { lath, layers: 1, tight, sag: null, works: false };
   const single = sag(mats, lath);
   const layers = single <= SAG_LIMIT ? 1 : 2;
   const moved = layers === 1 ? single : sag(mats, lath, 2);
   return { lath, layers, tight, sag: moved, works: tight <= SPOTS && moved <= SAG_LIMIT };
 };
+
+/** How far a shell is from buildable: 0 when it is, and 1 more every time a value is another two times over its limit. */
+export const missing = ({ tight, sag: moved }: Pick<Verdict, 'tight' | 'sag'>): number =>
+  Math.max(0, Math.log2(tight / SPOTS)) + Math.max(0, Math.log2((moved ?? 0) / SAG_LIMIT));
 
 /** The verdict in one sentence, with what stands in the way. */
 export const explain = ({ lath: [thickness, width], layers, tight, sag: moved, works }: Verdict, height: number): string => {
@@ -69,7 +78,7 @@ export const explain = ({ lath: [thickness, width], layers, tight, sag: moved, w
   const reasons = [
     tight > SPOTS && `${Math.max(2, Math.round(tight * 100))}% of the bends are too tight, even for ${laths}`,
     // Beyond this the sum no longer says how far, only that it fails.
-    moved > SAG_LIMIT && (moved > 0.2 ? 'it can’t carry its own weight' : `it sags ${Math.round(moved * height * 100)} cm under its own weight`)
+    moved !== null && moved > SAG_LIMIT && (moved > 0.2 ? 'it can’t carry its own weight' : `it sags ${Math.round(moved * height * 100)} cm under its own weight`)
   ];
   return `Can’t be built yet: ${reasons.filter(Boolean).join(', and ')}.`;
 };

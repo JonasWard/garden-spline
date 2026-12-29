@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 
-import { explain, judge, LATHS, lathFor, stretch, tightShare } from './build';
+import { explain, judge, LATHS, lathFor, missing, stretch, tightShare } from './build';
 import { fromCode, MAT_LENGTH, randomShell } from './genes';
 import { Mats, raise } from './mat';
 import { pulling, sag, solve, type Spring } from './weight';
@@ -81,8 +81,22 @@ describe('verdict', () => {
   test.each(['Fb0_Uob1dbFNHox0Y', 'DYp7_eNQymOD3KRdd', 'BW5da7sT8merQvpZrHImbqUwowv6_6tEpe8hR'])('%s has reasons that fit', (code) => {
     const { lath, layers, tight, sag: moved, works } = judge(raise(fromCode(code)!));
     expect(LATHS).toContain(lath as (typeof LATHS)[number]);
-    expect(works).toBe(tight <= 0.01 && moved <= 0.02);
+    expect(works).toBe(tight <= 0.01 && moved! <= 0.02);
     expect([1, 2]).toContain(layers);
+  });
+
+  test('what is missing is nothing for a buildable shell and grows with every excess', () => {
+    const verdict = { lath: [15, 40], layers: 1, tight: 0, sag: 0.02, works: true } as const;
+    expect(missing(verdict)).toBe(0);
+    expect(missing({ ...verdict, tight: 0.04 })).toBeCloseTo(2, 9);
+    expect(missing({ ...verdict, tight: 0.04, sag: 0.04 })).toBeCloseTo(3, 9);
+  });
+
+  test('the weight is skipped only when the bends alone miss the goal', () => {
+    const wild = raise(fromCode('EJqTOb3_4nYHO8S9F')!);
+    const all = judge(wild);
+    expect(judge(wild, missing(all))).toEqual(all);
+    expect(judge(wild, 1)).toMatchObject({ tight: all.tight, sag: null, works: false });
   });
 
   test('it says what stands in the way', () => {

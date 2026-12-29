@@ -78,22 +78,29 @@ export const solve = (position: ArrayLike<number>, springs: Spring[], weight: Ar
     for (let c = 0; c < 3; c++) K[(3 * place[k]! + c) * width]! += held.has(k) ? 1e15 : 1e-3;
   }
 
-  // Cholesky: splits the matrix into a triangle and its mirror image, then solves both.
+  // Cholesky: splits the matrix into a triangle and its mirror image, then solves both. Zeros at the start of a row stay
+  // zero, so every row begins at its first number.
+  const first = Int32Array.from({ length: size }, (_, i) => {
+    let j = Math.max(0, i - width + 1);
+    while (K[i * width + i - j] === 0) j++;
+    return j;
+  });
   for (let i = 0; i < size; i++) {
-    const first = Math.max(0, i - width + 1);
-    for (let j = first; j <= i; j++) {
-      let sum = K[i * width + i - j]!;
-      for (let k = Math.max(first, j - width + 1); k < j; k++) sum -= K[i * width + i - k]! * K[j * width + j - k]!;
-      K[i * width + i - j] = i === j ? Math.sqrt(Math.max(sum, 1e-9)) : sum / K[j * width]!;
+    const row = i * width + i;
+    for (let j = first[i]!; j <= i; j++) {
+      const other = j * width + j;
+      let sum = K[row - j]!;
+      for (let k = Math.max(first[i]!, first[j]!); k < j; k++) sum -= K[row - k]! * K[other - k]!;
+      K[row - j] = i === j ? Math.sqrt(Math.max(sum, 1e-9)) : sum / K[j * width]!;
     }
   }
   for (let i = 0; i < size; i++) {
-    for (let k = Math.max(0, i - width + 1); k < i; k++) moved[i]! -= K[i * width + i - k]! * moved[k]!;
+    for (let k = first[i]!; k < i; k++) moved[i]! -= K[i * width + i - k]! * moved[k]!;
     moved[i]! /= K[i * width]!;
   }
   for (let i = size - 1; i >= 0; i--) {
-    for (let k = i + 1; k < Math.min(size, i + width); k++) moved[i]! -= K[k * width + k - i]! * moved[k]!;
     moved[i]! /= K[i * width]!;
+    for (let k = first[i]!; k < i; k++) moved[k]! -= K[i * width + i - k]! * moved[i]!;
   }
   return Float64Array.from({ length: size }, (_, n) => moved[3 * place[Math.floor(n / 3)]! + (n % 3)]!);
 };
@@ -128,16 +135,15 @@ export const sag = (mats: Mats, [thickness, width]: LathSize, layers: 1 | 2 = 1,
   const cables = braced ? squares.flatMap(([a, b, c, d]): [number, number][] => [[a, c], [b, d]]) : [];
   const lengths = cables.map(([a, b]) => size * Math.hypot(...[0, 1, 2].map((c) => position[3 * a + c]! - position[3 * b + c]!)));
   let pulled = new Set(cables);
-  let moved = new Float64Array(0);
+  let most = 0;
   for (let round = 0; round < CABLE_ROUNDS; round++) {
     const bracing = cables.map((crossings, n): Spring => ({ crossings, along: (CABLE / lengths[n]!) * (pulled.has(crossings) ? 1 : LOOSE) }));
-    moved = solve(position, [...springs, ...bracing], weight, new Set(held.keys()));
-    const next = new Set(pulling(position, cables, moved));
-    if (next.size === pulled.size && [...next].every((cable) => pulled.has(cable))) break;
-    pulled = next;
+    const moved = solve(position, [...springs, ...bracing], weight, new Set(held.keys()));
+    const before = most;
+    most = 0;
+    for (let k = 0; k < matOf.length; k++) most = Math.max(most, Math.hypot(moved[3 * k]!, moved[3 * k + 1]!, moved[3 * k + 2]!));
+    if (cables.length === 0 || Math.abs(most - before) < 0.01 * most) break;
+    pulled = new Set(pulling(position, cables, moved));
   }
-
-  let most = 0;
-  for (let k = 0; k < matOf.length; k++) most = Math.max(most, Math.hypot(moved[3 * k]!, moved[3 * k + 1]!, moved[3 * k + 2]!));
   return most / mats.height;
 };
