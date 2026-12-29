@@ -1,8 +1,9 @@
 /**
  * A shell is one garden and one to three mats, or one tower: a mat rolled into a tube. Every one is a row of numbers
- * from 0 to 63, so changing, crossing and sharing works on plain rows, whatever a number stands for.
+ * from 0 to 63, so changing, crossing and sharing works on plain rows, whatever a number stands for. A large shell is
+ * the same design at 1.5 times the size.
  */
-export type Shell = { garden: number; tower: boolean; mats: number[][] };
+export type Shell = { garden: number; tower: boolean; large: boolean; mats: number[][] };
 
 export const GARDENS = ['Flat', 'Slope', 'Hollow'] as const;
 
@@ -148,14 +149,14 @@ export const readTower = (row: number[]) => {
 
 const pick = (random: Random, count: number) => Math.min(Math.floor(random() * count), count - 1);
 
-export const randomShell = (random: Random, garden = pick(random, GARDENS.length), tower = false): Shell => {
+export const randomShell = (random: Random, garden = pick(random, GARDENS.length), tower = false, large = false): Shell => {
   const count = tower ? 1 : [1, 1, 1, 2, 3][pick(random, 5)]!;
   const row = () => Array.from({ length: rowLength(tower) }, () => pick(random, 64));
-  return { garden, tower, mats: Array.from({ length: count }, row) };
+  return { garden, tower, large, mats: Array.from({ length: count }, row) };
 };
 
 /** A relative: `wild` from 0 (nearly the same) to about 1.5. */
-export const mutate = ({ garden, tower, mats }: Shell, wild: number, random: Random): Shell => {
+export const mutate = ({ garden, tower, large, mats }: Shell, wild: number, random: Random): Shell => {
   const next = mats.map((row) =>
     row.map((value, i) => {
       if (random() > 0.25 + wild * 0.4) return value;
@@ -171,7 +172,7 @@ export const mutate = ({ garden, tower, mats }: Shell, wild: number, random: Ran
       next.push(sister);
     } else if (next.length > 1) next.pop();
   }
-  return { garden, tower, mats: next };
+  return { garden, tower, large, mats: next };
 };
 
 /** A child of two shells of the same family: runs of genes from one or the other, so whole features are passed on. */
@@ -180,6 +181,7 @@ export const cross = (a: Shell, b: Shell, random: Random): Shell => {
   return {
     garden: a.garden,
     tower: a.tower,
+    large: a.large,
     mats: Array.from({ length: count }, (_, m) => {
       const parents = [a, b].map(({ mats }) => mats[m % mats.length]!);
       let from = pick(random, 2);
@@ -193,17 +195,17 @@ export const cross = (a: Shell, b: Shell, random: Random): Shell => {
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
-/** The first letter tells the garden and, from the fourth on, that a tower follows. */
-export const toCode = ({ garden, tower, mats }: Shell): string =>
-  [garden + (tower ? GARDENS.length : 0), ...mats.flat()].map((v) => LETTERS[v]).join('');
+/** The first letter counts through the gardens: with mats, with a tower, and the same again for large shells. */
+export const toCode = ({ garden, tower, large, mats }: Shell): string =>
+  [garden + GARDENS.length * (Number(tower) + 2 * Number(large)), ...mats.flat()].map((v) => LETTERS[v]).join('');
 
 export const fromCode = (code: string | null): Shell | null => {
   if (!code) return null;
   const [first, ...genes] = [...code].map((letter) => LETTERS.indexOf(letter));
-  const tower = first! >= GARDENS.length;
-  const garden = first! - (tower ? GARDENS.length : 0);
+  const [garden, kind] = [first! % GARDENS.length, Math.floor(first! / GARDENS.length)];
+  const [tower, large] = [kind % 2 === 1, kind >= 2];
   const length = rowLength(tower);
   const count = genes.length / length;
-  if (genes.includes(-1) || !GARDENS[garden] || !(tower ? [1] : [1, 2, 3]).includes(count)) return null;
-  return { garden, tower, mats: Array.from({ length: count }, (_, m) => genes.slice(m * length, (m + 1) * length)) };
+  if (genes.includes(-1) || !GARDENS[garden] || kind > 3 || !(tower ? [1] : [1, 2, 3]).includes(count)) return null;
+  return { garden, tower, large, mats: Array.from({ length: count }, (_, m) => genes.slice(m * length, (m + 1) * length)) };
 };

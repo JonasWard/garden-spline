@@ -1,5 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 
+import { stretch } from './build';
+import { OVERHANG, planCutting } from './cutting';
 import { cross, fromCode, MAT_LENGTH, mutate, type Random, randomShell, type Shell, toCode } from './genes';
 import { visibleLaths } from './laths';
 import { groundHeight, LATH_SPACING, Mats, raise, TIGHT_BEND } from './mat';
@@ -53,7 +55,7 @@ describe('genes', () => {
   });
 
   test('a child takes every gene from one of its parents, and some from both', () => {
-    const [a, b] = [0, 63].map((value) => ({ garden: 0, tower: false, mats: [new Array<number>(MAT_LENGTH).fill(value)] })) as [Shell, Shell];
+    const [a, b] = [0, 63].map((value) => ({ garden: 0, tower: false, large: false, mats: [new Array<number>(MAT_LENGTH).fill(value)] })) as [Shell, Shell];
     let mixed = 0;
     for (let n = 0; n < 50; n++) {
       const child = cross(a, b, random).mats[0]!;
@@ -180,6 +182,24 @@ describe('towers', () => {
       if (works) expect(roundness).toBeGreaterThan(0.75);
     }
   });
+});
+
+test('a large shell is the same design at 1.5 times the size, with gentler bends', () => {
+  const shell = fromCode('DAWJQWGtQ-8RH08ej')!;
+  const large = { ...shell, garden: 0, large: true };
+  expect(fromCode(toCode(large))).toEqual(large);
+  const [small, big] = [raise({ ...shell, garden: 0 }), raise(large)];
+  expect(big.height / small.height).toBeCloseTo(1.5, 6);
+  const longest = (mats: typeof big) => Math.max(...planCutting(mats).laths.map(({ length }) => length - 2 * OVERHANG));
+  expect(longest(big) / longest(small)).toBeCloseTo(1.5, 6);
+  const [gentle, tight] = [big, small].map((mats) => Math.max(...stretch(mats, [20, 40]))) as [number, number];
+  expect(tight / gentle).toBeCloseTo(1.5, 4);
+  const random = seeded(1);
+  expect([mutate(large, 1, random).large, cross(large, shell, random).large]).toEqual([true, true]);
+});
+
+test('links with a first letter that means nothing do not open', () => {
+  for (const letter of ['M', 'z', '_']) expect(fromCode(`${letter}AWJQWGtQ-8RH08ej`)).toBeNull();
 });
 
 test('shells kept before there were towers still open', () => {

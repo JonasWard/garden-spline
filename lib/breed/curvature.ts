@@ -22,7 +22,7 @@ export const labOf = (degree: number, type: number): Lab => mix(LAB.flat, mix(LA
  * Degree and type of bending of the surface at every crossing, two numbers each. The type is the smaller of the two
  * principal curvatures as a share of the larger, negative where they bend opposite ways.
  */
-export const surfaceBending = ({ position: P, normal: N, neighbours, squares }: Mats): Float32Array => {
+export const surfaceBending = ({ position: P, normal: N, neighbours, squares, size }: Mats): Float32Array => {
   const count = neighbours.length;
   /** Curvature along both lath directions and the twist between them. */
   const forms = [0, 1, 2].map(() => new Float64Array(count).fill(NaN)) as [Float64Array, Float64Array, Float64Array];
@@ -66,7 +66,7 @@ export const surfaceBending = ({ position: P, normal: N, neighbours, squares }: 
     const gauss = (L[k]! * N2[k]! - M[k]! ** 2) / area;
     const spread = Math.sqrt(Math.max(0, mean * mean - gauss));
     const [strong, weak] = mean < 0 ? [mean - spread, mean + spread] : [mean + spread, mean - spread];
-    result[2 * k] = Math.min(1, Math.abs(strong) / FULL_BEND);
+    result[2 * k] = Math.min(1, Math.abs(strong) / size / FULL_BEND);
     result[2 * k + 1] = strong === 0 ? 0 : Math.max(-1, Math.min(1, weak / strong));
   });
   return result;

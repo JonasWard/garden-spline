@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
+import { lathFor, stretch, STRETCH_LIMIT, THINNEST } from './build';
 import { LAB_SHADER, surfaceBending } from './curvature';
 import { chain, type Piece, RING, visibleLaths } from './laths';
-import { type Mats, STEPS, TIGHT_BEND } from './mat';
+import { type Mats, STEPS } from './mat';
 
 const WOOD = ['#e8b56c', '#ffdfa6', '#e8b56c', '#ffdfa6', '#8a4b2a'].map((colour) => new THREE.Color(colour));
 const TIGHT = new THREE.Color('#f07a24');
@@ -32,7 +33,8 @@ export const lathMaterial = (): THREE.Material => {
 
 /** Every lath as one bent strip through all its crossings. */
 export const lathGeometry = (mats: Mats, view: View): THREE.BufferGeometry => {
-  const { position, normal, bend } = mats;
+  const { position, normal, size } = mats;
+  const tight = view === 'tight' ? stretch(mats, lathFor(mats) ?? THINNEST) : null;
   const pieces = visibleLaths(mats);
   /** Short straight parts between two crossings, enough to look bent; fewer while the shell is moving. */
   const parts = mats.steps < STEPS ? 2 : 5;
@@ -52,12 +54,12 @@ export const lathGeometry = (mats: Mats, view: View): THREE.BufferGeometry => {
     const closed = layer === RING;
     const ends = [...(closed ? [] : [whole[0]!.from]), ...whole.map(({ to }) => to)];
     const ups = ends.map((end) => mean(normal, end).normalize());
-    const points = ends.map((end, k) => mean(position, end).addScaledVector(ups[k]!, LAYERS[layer]!));
+    const points = ends.map((end, k) => mean(position, end).addScaledVector(ups[k]!, LAYERS[layer]! / size));
     if (!closed) {
       const last = points.length - 1;
       const [first, final] = [points[0]!.clone().sub(points[1]!), points[last]!.clone().sub(points[last - 1]!)];
-      points[0]!.addScaledVector(first.normalize(), OVERHANG);
-      points[last]!.addScaledVector(final.normalize(), OVERHANG);
+      points[0]!.addScaledVector(first.normalize(), OVERHANG / size);
+      points[last]!.addScaledVector(final.normalize(), OVERHANG / size);
     }
     const count = whole.length * parts;
     const line = new THREE.CatmullRomCurve3(points, closed, 'catmullrom').getPoints(count);
@@ -71,8 +73,8 @@ export const lathGeometry = (mats: Mats, view: View): THREE.BufferGeometry => {
       const [here, next] = [n % ends.length, (n + 1) % ends.length];
       const side = ups[here]!.clone().lerp(ups[next]!, share).cross(along).normalize();
       const up = along.clone().cross(side);
-      const bent = Math.max(...ends[share < 0.5 ? here : next]!.map((crossing) => bend[crossing]!)) / TIGHT_BEND;
-      const colour = view !== 'tight' || closed || bent <= 1 ? WOOD[layer]! : bent > 1.5 ? TOO_TIGHT : TIGHT;
+      const bent = tight && !closed ? Math.max(...ends[share < 0.5 ? here : next]!.map((crossing) => tight[crossing]!)) / STRETCH_LIMIT : 0;
+      const colour = bent <= 1 ? WOOD[layer]! : bent > 1.5 ? TOO_TIGHT : TIGHT;
 
       /** Rings aren't part of the surface; below zero they stay wood. */
       const bending = [0, 1].map((c) => {
@@ -81,7 +83,7 @@ export const lathGeometry = (mats: Mats, view: View): THREE.BufferGeometry => {
       });
 
       const corner = (right: number, above: number) =>
-        middle.clone().addScaledVector(side, (right * WIDTH) / 2).addScaledVector(up, (above * THICKNESS) / 2);
+        middle.clone().addScaledVector(side, (right * WIDTH) / 2 / size).addScaledVector(up, (above * THICKNESS) / 2 / size);
       const corners = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)];
       [up, side, up.clone().negate(), side.clone().negate()].forEach((facing, face) => {
         const a = add(corners[face]!, facing, colour, bending);

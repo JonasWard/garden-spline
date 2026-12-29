@@ -18,7 +18,8 @@ const EXTRA = 0.78;
 
 /**
  * The laths to draw. Bending is worked out on the full mat; this leaves laths out where the pattern opens and adds some
- * where it gathers. Laths along an edge always stay, so the outline is never broken.
+ * where it gathers. Laths along an edge always stay, so the outline is never broken. A table
+ * model shows exactly the laths it has.
  */
 export const visibleLaths = (mats: Mats): Piece[] => {
   const { laths, layer, lattice, density, squares, bend, matOf, doubleFrom, rings } = mats;
@@ -42,12 +43,12 @@ export const visibleLaths = (mats: Mats): Piece[] => {
     const [a, b] = [laths[2 * n]!, laths[2 * n + 1]!];
     const line = Math.abs(lattice[2 * a + 1 - direction]!);
     const isEdge = (besides.get(pair(a, b)) ?? 0) < 2;
-    if (!isEdge && Math.min(density[a]!, density[b]!) < appearsAt(line)) return;
+    if (!mats.thinned && !isEdge && Math.min(density[a]!, density[b]!) < appearsAt(line)) return;
     pieces.push({ from: [a, a], to: [b, b], layer: direction });
-    if (isDoubled(a, b)) pieces.push({ from: [a, a], to: [b, b], layer: direction + 2 });
+    if (!mats.thinned && isDoubled(a, b)) pieces.push({ from: [a, a], to: [b, b], layer: direction + 2 });
   });
   for (const [corner, right, opposite, front] of squares) {
-    if (Math.min(density[corner]!, density[right]!, density[opposite]!, density[front]!) < EXTRA) continue;
+    if (mats.thinned || Math.min(density[corner]!, density[right]!, density[opposite]!, density[front]!) < EXTRA) continue;
     pieces.push({ from: [corner, front], to: [right, opposite], layer: 0 }, { from: [corner, right], to: [front, opposite], layer: 1 });
   }
   for (const { crossings } of rings) {

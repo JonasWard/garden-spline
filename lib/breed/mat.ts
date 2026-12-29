@@ -62,7 +62,9 @@ const passesThrough = (P: Float64Array, a: number, b: number, p: number, q: numb
  */
 export class Mats {
   readonly garden: number;
-  /** x, y, z of every crossing. */
+  /** A large shell is simulated at normal size, on ground that is shrunk to match; this enlarges the result. */
+  readonly size: number;
+  /** x, y, z of every crossing, before enlarging by {@link size}. */
   readonly position: Float64Array;
   /** Pairs of crossings joined by a piece of lath. */
   readonly laths: number[] = [];
@@ -78,6 +80,8 @@ export class Mats {
   readonly lattice: number[] = [];
   /** Place of every crossing on the flat mat (m), along its laths; a tower is unrolled. Two numbers each. */
   readonly flat: number[] = [];
+  /** Laths in each direction of a tower. */
+  around = 0;
   /** Width of the unrolled mat of a tower, where its left and right edges meet (m). */
   seam: number | null = null;
   /** How many laths there are around every crossing, from {@link OPENEST} to 1 (dense). */
@@ -94,9 +98,15 @@ export class Mats {
   /** Corners of the squares between laths, for telling where one mat meets another. */
   readonly squares: [number, number, number, number][] = [];
   steps = 0;
+  /** Whether {@link thin} has left only the laths for a table model. */
+  thinned = false;
+  /** Crossings without any lath; they follow their neighbours. */
+  private readonly loose: number[] = [];
 
-  private readonly bends: number[] = [];
-  private readonly held = new Map<number, [number, number, number]>();
+  /** Three crossings in a row on every lath. */
+  readonly bends: number[] = [];
+  /** Crossings kept in place, and where. */
+  readonly held = new Map<number, [number, number, number]>();
   private readonly free: Uint8Array;
   private readonly velocity: Float64Array;
   private readonly before: Float64Array;
@@ -104,6 +114,7 @@ export class Mats {
 
   constructor(shell: Shell) {
     this.garden = shell.garden;
+    this.size = shell.large ? 1.5 : 1;
     const start: number[] = [];
     if (shell.tower) {
       const plan = readTower(shell.mats[0]!);
@@ -121,6 +132,86 @@ export class Mats {
     this.bend = new Float32Array(start.length / 3);
     this.free = new Uint8Array(start.length / 3).fill(1);
     for (const k of this.held.keys()) this.free[k] = 0;
+  }
+
+  /**
+   * Keeps every second or third lath and, up to `reach` crossings away, those that run through the crossings in `through`. Bends are only resisted where laths
+   * remain, so the shell finds its own shape, as a table model would.
+   */
+  thin(every: number, through: Iterable<number>, reach: number) {
+    const wanted = new Set<string>();
+    for (const k of through) {
+      for (const layer of [0, 1]) {
+        for (const side of [0, 1]) {
+          // Neighbours are listed as right, left, front and back.
+          for (let [n, steps] = [k as number | undefined, 0]; n !== undefined && steps <= reach && !wanted.has(`${layer}${side}:${n}`); steps++) {
+            wanted.add(`${layer}${side}:${n}`);
+            n = this.neighbours[n]![2 * layer + side];
+          }
+        }
+      }
+    }
+    const stays = this.layer.map((layer, n) => {
+      const [a, b] = [this.laths[2 * n]!, this.laths[2 * n + 1]!];
+      const isWanted = [0, 1].some((side) => wanted.has(`${layer}${side}:${a}`) && wanted.has(`${layer}${side}:${b}`));
+      return this.lattice[2 * a + 1 - layer]! % every === 0 || isWanted;
+    });
+    this.dropDangling(stays);
+    const [laths, layers] = [this.laths.filter((_, n) => stays[Math.floor(n / 2)]), this.layer.filter((_, n) => stays[n])];
+    const piece = (a: number, b: number) => a * 100_000 + b;
+    const there = new Set(layers.map((_, n) => piece(laths[2 * n]!, laths[2 * n + 1]!)));
+    const bends: number[] = [];
+    for (let n = 0; n < this.bends.length; n += 3) {
+      const [a, b, c] = [this.bends[n]!, this.bends[n + 1]!, this.bends[n + 2]!];
+      if (there.has(piece(a, b)) && there.has(piece(b, c))) bends.push(a, b, c);
+    }
+    this.laths.splice(0, Infinity, ...laths);
+    this.layer.splice(0, Infinity, ...layers);
+    this.bends.splice(0, Infinity, ...bends);
+    const used = new Set(laths);
+    this.matOf.forEach((_, k) => {
+      if (used.has(k)) return;
+      this.loose.push(k);
+      if (this.held.delete(k)) this.free[k] = 1;
+    });
+    this.thinned = true;
+  }
+
+  /** Takes out laths that cross fewer than two others, unless one stands on a foot, until none are left. */
+  private dropDangling(stays: boolean[]) {
+    for (let dropped = true; dropped; ) {
+      dropped = false;
+      const pieces = this.layer.flatMap((layer, n) => (stays[n] ? [{ n, layer, a: this.laths[2 * n]!, b: this.laths[2 * n + 1]! }] : []));
+      const from = new Map(pieces.map((piece) => [`${piece.layer}:${piece.a}`, piece]));
+      const inner = new Set(pieces.map(({ layer, b }) => `${layer}:${b}`));
+      const runsThrough = (k: number, layer: number) => from.has(`${layer}:${k}`) || inner.has(`${layer}:${k}`);
+      for (const first of pieces) {
+        if (inner.has(`${first.layer}:${first.a}`)) continue;
+        const [whole, crossings] = [[first.n], [first.a, first.b]];
+        for (let next = from.get(`${first.layer}:${first.b}`); next; next = from.get(`${next.layer}:${next.b}`)) {
+          whole.push(next.n);
+          crossings.push(next.b);
+        }
+        const ties = crossings.filter((k) => runsThrough(k, 1 - first.layer)).length;
+        if (ties >= 2 || crossings.some((k) => this.feet.includes(k))) continue;
+        for (const n of whole) stays[n] = false;
+        dropped = true;
+      }
+    }
+  }
+
+  private followNeighbours() {
+    const P = this.position;
+    const loose = new Set(this.loose);
+    for (const k of this.loose) {
+      const near = this.neighbours[k]!.filter((n): n is number => n !== undefined && !loose.has(n));
+      for (let c = 0; c < 3 && near.length > 0; c++) P[3 * k + c] = near.reduce((sum, n) => sum + P[3 * n + c]!, 0) / near.length;
+    }
+  }
+
+  /** Height of the ground, in the same measure as {@link position}. */
+  ground(x: number, y: number): number {
+    return groundHeight(this.garden, x * this.size, y * this.size) / this.size;
   }
 
   private layOut(plan: MatPlan, mat: number, start: number[]) {
@@ -162,12 +253,12 @@ export class Mats {
       const edge = Math.hypot(x / plan.length, y * plan.length) / plan.size;
       const [px, py] = [x + plan.x, y + plan.y];
       const height = plan.trunk ? 0.5 * edge * edge : 0.5 * (1 - edge * edge);
-      start.push(px, py, groundHeight(this.garden, px, py) + 0.1 + height + mat * 0.3);
+      start.push(px, py, this.ground(px, py) + 0.1 + height + mat * 0.3);
     });
 
     const hold = (n: number, x: number, y: number, lift: number) => {
       const [px, py] = [x + plan.x, y + plan.y];
-      this.held.set(first + n, [px, py, groundHeight(this.garden, px, py) + lift]);
+      this.held.set(first + n, [px, py, this.ground(px, py) + lift]);
     };
     plan.feet.forEach((foot, f) => {
       if (!foot) return;
@@ -199,6 +290,7 @@ export class Mats {
     /** Width of one diamond; two rows are as high as it is wide while the laths cross at right angles. */
     const width = LATH_SPACING * Math.SQRT2;
     const radius = (around * width) / (2 * Math.PI);
+    this.around = around;
     this.seam = around * width;
     const places: { s: number; j: number; angle: number; t: number }[] = [];
     const index = new Map<number, number>();
@@ -238,10 +330,10 @@ export class Mats {
         if (previous[layer] !== undefined) this.bends.push(previous[layer], k, next[layer]);
       }
       const height = (j * width) / 2;
-      start.push(Math.cos(angle) * radius, Math.sin(angle) * radius, groundHeight(this.garden, 0, 0) + height);
+      start.push(Math.cos(angle) * radius, Math.sin(angle) * radius, this.ground(0, 0) + height);
       if (j > 1) return;
       const [x, y] = [Math.cos(angle) * radius * plan.base, Math.sin(angle) * radius * plan.base];
-      this.held.set(k, [x, y, groundHeight(this.garden, x, y) + height * 0.8]);
+      this.held.set(k, [x, y, this.ground(x, y) + height * 0.8]);
       if (j === 0) this.feet.push(k);
     });
 
@@ -383,7 +475,7 @@ export class Mats {
       }
       // Every few rounds is enough, and always last.
       for (let k = 0; k < free.length && round % 3 === 0; k++) {
-        if (free[k]) P[3 * k + 2] = Math.max(P[3 * k + 2]!, groundHeight(this.garden, P[3 * k]!, P[3 * k + 1]!));
+        if (free[k]) P[3 * k + 2] = Math.max(P[3 * k + 2]!, this.ground(P[3 * k]!, P[3 * k + 1]!));
       }
     }
     this.speed = 0;
@@ -393,6 +485,7 @@ export class Mats {
     }
     this.steps++;
     if (this.steps === STEPS) this.trueUp();
+    this.followNeighbours();
   }
 
   /**
@@ -417,7 +510,7 @@ export class Mats {
         P[q + 1]! -= y * move;
         P[q + 2]! -= z * move;
       }
-      for (let k = 0; k < P.length; k += 3) P[k + 2] = Math.max(P[k + 2]!, groundHeight(this.garden, P[k]!, P[k + 1]!));
+      for (let k = 0; k < P.length; k += 3) P[k + 2] = Math.max(P[k + 2]!, this.ground(P[k]!, P[k + 1]!));
     }
   }
 
@@ -449,12 +542,13 @@ export class Mats {
     }
   }
 
+  /** Real height above the ground (m). */
   get height(): number {
     let top = 0;
     for (let k = 0; k < this.free.length; k++) {
-      top = Math.max(top, this.position[3 * k + 2]! - groundHeight(this.garden, this.position[3 * k]!, this.position[3 * k + 1]!));
+      top = Math.max(top, this.position[3 * k + 2]! - this.ground(this.position[3 * k]!, this.position[3 * k + 1]!));
     }
-    return top;
+    return top * this.size;
   }
 
   /** Largest change in lath length as a share, leaving out the worst two percent. */
