@@ -14,6 +14,6 @@ export const CONFIGURATOR_SETTINGS_SECTION_LABELS: Record<ConfiguratorSettingsSe
   axis: 'Pattern',
   surface: 'Surface',
   view: 'View',
-  points: 'Points',
+  points: 'Handles',
   beam: 'Beam'
 };

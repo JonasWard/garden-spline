@@ -19,6 +19,14 @@ export const getSpacing = (size: number, divisions: number): number => {
   return Math.abs(spacing - centimetres) < 1e-9 ? centimetres : spacing;
 };
 
+/** The same overall size on other divisions. */
+export const withDivisions = (base: ReferenceSurfaceBase, n: number, m: number): ReferenceSurfaceBase => ({
+  n,
+  m,
+  dX: getSpacing(getWidth(base), n),
+  dY: getSpacing(getDepth(base), m)
+});
+
 const getUVDiagonal = (referenceSurface: ReferenceSurfaceBase): Vector2 => getUVRange(referenceSurface);
 
 export const getUVBottomLeft = (referenceSurface: ReferenceSurfaceBase): Vector2 =>

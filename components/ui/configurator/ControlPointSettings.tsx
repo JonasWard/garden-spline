@@ -1,35 +1,33 @@
-import { useR3FStore } from '@/store/r3f-store';
+import { type HandleMode, useR3FStore } from '@/store/r3f-store';
 import { CheckboxHelper } from '../shared/CheckboxHelper';
 import { Select } from '../shared/Select';
 
-const constraintOptions: { value: 'x' | 'y' | 'z'; label: string }[] = [
-  { value: 'x', label: 'X-direction' },
-  { value: 'y', label: 'Y-direction' },
-  { value: 'z', label: 'Z-direction' }
+const handleOptions: { value: HandleMode; label: string }[] = [
+  { value: 'off', label: 'None' },
+  { value: 'guides', label: 'Guides: edges and crown' },
+  { value: 'points', label: 'Every control point' }
 ];
 
 export const ControlPointSettings: React.FC = () => {
-  const controlPointConstraint = useR3FStore((state) => state.controlPointConstraint);
-  const showControlPoints = useR3FStore((state) => state.showControlPoints);
-  const setShowControlPoints = useR3FStore((state) => state.setShowControlPoints);
+  const { handles, setHandles, mirrorGuides, setMirrorGuides } = useR3FStore();
 
   return (
-    <section className="configurator-panel section" aria-label="Control point settings">
+    <section className="configurator-panel section" aria-label="Handle settings">
       <header className="configurator-panel-content-header">
-        <h2 className="text-base font-semibold text-white/90">Control Point</h2>
+        <h2 className="text-base font-semibold text-white/90">Handles</h2>
       </header>
 
-      <CheckboxHelper
-        label="Show control points"
-        checked={showControlPoints}
-        onChange={() => setShowControlPoints(!showControlPoints)}
-      />
-      <Select
-        options={constraintOptions}
-        label="Constraint axis"
-        onChange={(v) => useR3FStore.getState().setControlPointConstraint(v as 'x' | 'y' | 'z')}
-        value={controlPointConstraint}
-      />
+      <Select label="Drag" options={handleOptions} value={handles} onChange={(v) => setHandles(v as HandleMode)} />
+      {handles === 'guides' && (
+        <>
+          <CheckboxHelper
+            label="Mirror left and right"
+            checked={mirrorGuides}
+            onChange={() => setMirrorGuides(!mirrorGuides)}
+          />
+          <p className="m-0 text-xs text-white/70">Every two divisions along add a row of guides, up to five rows.</p>
+        </>
+      )}
     </section>
   );
 };

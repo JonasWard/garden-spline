@@ -3,7 +3,6 @@ import { Vector3 } from 'three';
 
 import type { ReferenceSurface } from '../../types/reference-surface';
 import { getDefaultControlPoints, getDepth, getWidth } from './base-compute';
-import { FLAT_SHAPE } from '../../types/shape';
 import { absoluteToControlPointDeltas, refitControlPointDeltas, resolveControlPoints } from './control-point-deltas';
 import { fitControlPoints } from './fit-surface';
 import { createReferenceSurfaceSampler } from './sample-surface';
@@ -24,8 +23,8 @@ const sculpted = (n: number, m: number): ReferenceSurface => {
 /** The same surface on other divisions, as the page does it: new spacing, refitted moves. */
 const onDivisions = (surface: ReferenceSurface, n: number, m: number): ReferenceSurface => {
   const base = { n, m, dX: getWidth(surface) / n, dY: getDepth(surface) / m };
-  const deltas = refitControlPointDeltas(surface, base, absoluteToControlPointDeltas(surface, FLAT_SHAPE, surface.controlPoints));
-  return { ...base, controlPoints: resolveControlPoints(base, FLAT_SHAPE, deltas) };
+  const deltas = refitControlPointDeltas(surface, base, absoluteToControlPointDeltas(surface, surface.controlPoints));
+  return { ...base, controlPoints: resolveControlPoints(base, deltas) };
 };
 
 test('the fitted surface passes through every given position', () => {

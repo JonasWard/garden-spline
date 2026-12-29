@@ -3,7 +3,6 @@ import { Vector3 } from 'three';
 
 import { get2DVisualisation } from '@/lib/components/logic/axis/renderer';
 import { createReferenceSurfaceSampler } from '@/lib/components/logic/reference-surface/sample-surface';
-import { FLAT_SHAPE } from '@/lib/components/types/shape';
 import { decodeConfiguratorState, encodeConfiguratorState, resolveControlPoints } from './densing-state';
 import links from './fixtures/version-3-links.json';
 
@@ -25,7 +24,7 @@ links.forEach((recorded, i) => {
 
       const sampler = createReferenceSurfaceSampler({
         ...base,
-        controlPoints: resolveControlPoints(base, FLAT_SHAPE, state.controlPointDeltas)
+        controlPoints: resolveControlPoints(base, state.controlPointDeltas)
       });
       const position = new Vector3();
       PLACES.forEach(([s, t], k) => {

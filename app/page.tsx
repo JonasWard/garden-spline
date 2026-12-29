@@ -25,6 +25,9 @@ export default function Home() {
         >
           Load a saved design
         </Link>
+        <Link href="/breed" className="px-6 py-3 rounded-lg border border-white/20 text-white/80 hover:border-white/40">
+          Breed a timber shell
+        </Link>
       </div>
 
       <a
