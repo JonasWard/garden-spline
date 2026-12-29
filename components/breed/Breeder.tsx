@@ -24,6 +24,9 @@ type Favourite = { code: string; picture: string };
 type Relative = { shell: Shell; mats: Mats; picture: string };
 type Job = { slot: number; tries: number };
 
+/** One for the page itself stays free; more than four gains little for eight relatives. */
+const WORKERS = 4;
+
 /** Tries for one place before a shell that only nearly works is shown. */
 const MAX_TRIES = 12;
 
@@ -69,10 +72,12 @@ export const Breeder: React.FC = () => {
     mats: null as Mats | null,
     /** The last shell that was checked for building. */
     judged: null as Mats | null,
-    /** What the worker is raising, by request number. */
+    /** What is being raised or waits for it, by request number. */
     jobs: new Map<number, Job>(),
     requests: 0,
-    worker: null as Worker | null,
+    waiting: [] as RaiseRequest[],
+    idle: [] as Worker[],
+    onRaised: (_: RaiseResult): void => undefined,
     wild: 0.8,
     view: 'wood' as View,
     dirty: true,
@@ -84,19 +89,26 @@ export const Breeder: React.FC = () => {
   });
   live.current.wild = wild;
 
+  /** Gives waiting shells to workers that have nothing to do. */
+  const feed = useCallback(() => {
+    const { idle, waiting } = live.current;
+    while (idle.length > 0 && waiting.length > 0) idle.pop()!.postMessage(waiting.shift());
+  }, []);
+
   const propose = useCallback((slot: number, tries: number) => {
     const state = live.current;
     const { parent, partner, wild } = state;
     const child = partner ? cross(parent!, partner, Math.random) : parent!;
     // After several failures stay closer to the parent, which is known to work.
     const shell = mutate(child, tries > 5 ? 0.15 : partner ? wild * 0.3 : wild * (0.7 + (slot % 4) * 0.15), Math.random);
-    const request: RaiseRequest = { id: ++state.requests, code: toCode(shell) };
-    state.jobs.set(request.id, { slot, tries });
-    state.worker?.postMessage(request);
-  }, []);
+    state.jobs.set(++state.requests, { slot, tries });
+    state.waiting.push({ id: state.requests, code: toCode(shell) });
+    feed();
+  }, [feed]);
 
   const breed = useCallback(() => {
     live.current.jobs.clear();
+    live.current.waiting.length = 0;
     for (let slot = 0; slot < RELATIVES; slot++) propose(slot, 0);
     setRelatives(Array.from({ length: RELATIVES }, () => null));
   }, [propose]);
@@ -134,10 +146,19 @@ export const Breeder: React.FC = () => {
   );
 
   useEffect(() => {
-    const worker = new Worker(new URL('../../lib/breed/raise.worker.ts', import.meta.url));
-    live.current.worker = worker;
-    return () => worker.terminate();
-  }, []);
+    const state = live.current;
+    const workers = Array.from({ length: Math.max(1, Math.min(WORKERS, navigator.hardwareConcurrency - 1)) }, () => {
+      const worker = new Worker(new URL('../../lib/breed/raise.worker.ts', import.meta.url));
+      worker.onmessage = ({ data }: MessageEvent<RaiseResult>) => {
+        state.idle.push(worker);
+        state.onRaised(data);
+        feed();
+      };
+      return worker;
+    });
+    state.idle = [...workers];
+    return () => workers.forEach((worker) => worker.terminate());
+  }, [feed]);
 
   useEffect(() => {
     setFavourites(readFavourites());
@@ -162,7 +183,7 @@ export const Breeder: React.FC = () => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) state.drifting = false;
 
     /** Answers for an earlier parent are no longer in the list and are ignored. */
-    state.worker!.onmessage = ({ data: { id, code, works, position } }: MessageEvent<RaiseResult>) => {
+    state.onRaised = ({ id, code, works, position }) => {
       const job = state.jobs.get(id);
       if (!job) return;
       state.jobs.delete(id);
