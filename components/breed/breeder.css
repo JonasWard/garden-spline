@@ -1,5 +1,6 @@
 .breeder {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto auto auto;
   height: 100dvh;
   background: #26301f;
@@ -128,6 +129,17 @@
   padding: 0.6rem 0.75rem;
 }
 
+.breeder-bar > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.breeder-bar p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
 .breeder-bar label {
   display: flex;
   flex: 1 1 12rem;
@@ -211,7 +223,20 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
+  /* One row that scrolls sideways, so that the shell keeps its place. */
+  .breeder-bar > div {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
   .breeder-bar button {
+    flex: none;
     padding: 0 0.7rem;
+  }
+
+  .breeder-bar p {
+    font-size: 0.9rem;
+    line-height: 1.35;
   }
 }

@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { explain, judge } from '@/lib/breed/build';
 import { byLength, type CuttingPlan, planCutting } from '@/lib/breed/cutting';
 import { labOf } from '@/lib/breed/curvature';
 import { toPdf, toSvg } from '@/lib/breed/drawing';
 import { GardenScene } from '@/lib/breed/garden-scene';
 import { cross, fromCode, GARDENS, mutate, randomShell, type Shell, toCode } from '@/lib/breed/genes';
 import type { View } from '@/lib/breed/lath-mesh';
-import { Mats, settled, STEPS, TIGHT_BEND } from '@/lib/breed/mat';
+import { Mats, settled, STEPS } from '@/lib/breed/mat';
 import type { RaiseRequest, RaiseResult } from '@/lib/breed/raise.worker';
 
 import './breeder.css';
@@ -43,6 +44,7 @@ type Family = (typeof FAMILIES)[number];
 const viewOf = (mats: Mats): { distance: number; height: number } => {
   let far = 0;
   for (let k = 0; k < mats.position.length; k += 3) far = Math.max(far, Math.hypot(mats.position[k]!, mats.position[k + 1]!));
+  far *= mats.size;
   const { height } = mats;
   return { distance: Math.max(far * 1.75 + 2, height * 1.75 + 4), height: Math.max(1, height * 0.42) };
 };
@@ -52,18 +54,21 @@ export const Breeder: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [relatives, setRelatives] = useState<(Relative | null)[]>(() => Array.from({ length: RELATIVES }, () => null));
   const [favourites, setFavourites] = useState<Favourite[]>([]);
-  const [current, setCurrent] = useState<{ code: string; garden: number; tower: boolean } | null>(null);
+  const [current, setCurrent] = useState<{ code: string; garden: number; tower: boolean; large: boolean } | null>(null);
+  const [verdict, setVerdict] = useState('');
   const [family, setFamily] = useState<Family>('Both');
   const [wild, setWild] = useState(0.8);
   const [view, setView] = useState<View>('wood');
   const [copied, setCopied] = useState(false);
-  const [drawings, setDrawings] = useState<{ plan: CuttingPlan; picture: string; tight: number } | null>(null);
+  const [drawings, setDrawings] = useState<{ plan: CuttingPlan; picture: string } | null>(null);
 
   /** Everything the animation loop needs; it runs outside React. */
   const live = useRef({
     parent: null as Shell | null,
     partner: null as Shell | null,
     mats: null as Mats | null,
+    /** The last shell that was checked for building. */
+    judged: null as Mats | null,
     /** What the worker is raising, by request number. */
     jobs: new Map<number, Job>(),
     requests: 0,
@@ -106,7 +111,8 @@ export const Breeder: React.FC = () => {
       Object.assign(state, viewOf(state.mats!));
       if (remember) window.history.pushState(null, '', `?shell=${code}`);
       setDrawings(null);
-      setCurrent({ code, garden: shell.garden, tower: shell.tower });
+      setVerdict('Checking whether it can be built …');
+      setCurrent({ code, garden: shell.garden, tower: shell.tower, large: shell.large });
       breed();
     },
     [breed]
@@ -114,10 +120,10 @@ export const Breeder: React.FC = () => {
 
   /** Random shells until one can be bent. */
   const surprise = useCallback(
-    (family: Family, garden?: number) => {
+    (family: Family, garden?: number, large?: boolean) => {
       for (;;) {
         const tower = family === 'Towers' || (family === 'Both' && Math.random() < 0.5);
-        const shell = randomShell(Math.random, garden, tower);
+        const shell = randomShell(Math.random, garden, tower, large);
         const mats = new Mats(shell);
         while (mats.steps < STEPS) mats.step();
         mats.measure();
@@ -180,6 +186,10 @@ export const Breeder: React.FC = () => {
         for (let n = 0; n < 3; n++) mats.step();
         mats.measure();
         state.dirty = true;
+      }
+      if (mats.steps >= STEPS && state.judged !== mats) {
+        state.judged = mats;
+        setVerdict(explain(judge(mats), mats.height));
       }
       if (state.drifting) state.turn += 0.0008;
       if (state.dirty) large.show(mats, state.view);
@@ -262,8 +272,7 @@ export const Breeder: React.FC = () => {
     mats.measure();
     live.current.dirty = true;
     const plan = planCutting(mats);
-    const tight = mats.bend.filter((bend) => bend > TIGHT_BEND * 1.5).length / mats.bend.length;
-    setDrawings({ plan, tight, picture: `data:image/svg+xml,${encodeURIComponent(toSvg(plan))}` });
+    setDrawings({ plan, picture: `data:image/svg+xml,${encodeURIComponent(toSvg(plan))}` });
   };
   const save = (content: Blob, name: string) => {
     const link = document.createElement('a');
@@ -273,8 +282,8 @@ export const Breeder: React.FC = () => {
     window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   };
 
-  const changeGarden = (garden: number) => {
-    if (live.current.parent) open({ ...live.current.parent, garden });
+  const change = (part: Partial<Shell>) => {
+    if (live.current.parent) open({ ...live.current.parent, ...part });
   };
 
   return (
@@ -299,7 +308,7 @@ export const Breeder: React.FC = () => {
         <div className="breeder-choices">
           <div role="group" aria-label="Garden">
             {GARDENS.map((name, garden) => (
-              <button key={name} type="button" aria-pressed={current?.garden === garden} onClick={() => changeGarden(garden)}>
+              <button key={name} type="button" aria-pressed={current?.garden === garden} onClick={() => change({ garden })}>
                 {name}
               </button>
             ))}
@@ -312,7 +321,7 @@ export const Breeder: React.FC = () => {
                 aria-pressed={family === name}
                 onClick={() => {
                   setFamily(name);
-                  surprise(name, current?.garden);
+                  surprise(name, current?.garden, current?.large);
                 }}
               >
                 {name}
@@ -341,7 +350,6 @@ export const Breeder: React.FC = () => {
             <p>
               {drawings.plan.laths.length} laths, {drawings.plan.laths.reduce((sum, { length }) => sum + length, 0).toFixed(0)} m in all,
               the longest {byLength(drawings.plan.laths)[0]?.length.toFixed(2)} m. {drawings.plan.bolts} bolts.
-              {drawings.tight > 0.02 && ` About ${Math.round(drawings.tight * 100)}% of it bends so tightly that laths would probably break.`}
             </p>
             <div>
               <button type="button" className="is-main" onClick={async () => save(await toPdf(drawings.plan, address()), 'timber-shell.pdf')}>
@@ -359,43 +367,49 @@ export const Breeder: React.FC = () => {
       </div>
 
       <div className="breeder-bar">
-        <button type="button" className="is-main" onClick={() => surprise(family, current?.garden)}>
-          Surprise me
-        </button>
-        <button type="button" onClick={() => window.history.back()}>
-          Back
-        </button>
-        <button type="button" aria-pressed={liked} onClick={like}>
-          {liked ? '♥ Kept' : '♡ Keep'}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (live.current.parent) live.current.mats = new Mats(live.current.parent);
-          }}
-        >
-          Raise again
-        </button>
-        {([['tight', 'Tight bends'], ['curvature', 'Curvature']] as const).map(([name, label]) => (
+        <p role="status">{verdict}</p>
+        <div>
+          <button type="button" className="is-main" onClick={() => surprise(family, current?.garden, current?.large)}>
+            Surprise me
+          </button>
+          <button type="button" aria-pressed={current?.large ?? false} onClick={() => change({ large: !current?.large })}>
+            1.5× larger
+          </button>
+          <button type="button" onClick={() => window.history.back()}>
+            Back
+          </button>
+          <button type="button" aria-pressed={liked} onClick={like}>
+            {liked ? '♥ Kept' : '♡ Keep'}
+          </button>
           <button
-            key={name}
             type="button"
-            aria-pressed={view === name}
             onClick={() => {
-              const next = view === name ? 'wood' : name;
-              Object.assign(live.current, { view: next, dirty: true });
-              setView(next);
+              if (live.current.parent) live.current.mats = new Mats(live.current.parent);
             }}
           >
-            {label}
+            Raise again
           </button>
-        ))}
-        <button type="button" aria-pressed={drawings !== null} onClick={showDrawings}>
-          Drawings
-        </button>
-        <button type="button" onClick={copy}>
-          {copied ? 'Copied' : 'Copy link'}
-        </button>
+          {([['tight', 'Tight bends'], ['curvature', 'Curvature']] as const).map(([name, label]) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={view === name}
+              onClick={() => {
+                const next = view === name ? 'wood' : name;
+                Object.assign(live.current, { view: next, dirty: true });
+                setView(next);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <button type="button" aria-pressed={drawings !== null} onClick={showDrawings}>
+            Drawings
+          </button>
+          <button type="button" onClick={copy}>
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+        </div>
         <label>
           Alike
           <input

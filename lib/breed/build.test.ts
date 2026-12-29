@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 
-import { judge, LATHS, lathFor, stretch, tightShare } from './build';
+import { explain, judge, LATHS, lathFor, stretch, tightShare } from './build';
 import { fromCode, MAT_LENGTH, randomShell } from './genes';
 import { Mats, raise } from './mat';
 import { pulling, sag, solve, type Spring } from './weight';
@@ -83,6 +83,14 @@ describe('verdict', () => {
     expect(LATHS).toContain(lath as (typeof LATHS)[number]);
     expect(works).toBe(tight <= 0.01 && moved <= 0.02);
     expect([1, 2]).toContain(layers);
+  });
+
+  test('it says what stands in the way', () => {
+    const verdict = { lath: [15, 40], layers: 2, tight: 0.004, sag: 0.01, works: true } as const;
+    expect(explain(verdict, 4)).toStartWith('Can be built from 15 × 40 mm laths in two layers');
+    expect(explain({ ...verdict, tight: 0.12, works: false }, 4)).toContain('12% of the bends');
+    expect(explain({ ...verdict, sag: 0.05, works: false }, 4)).toContain('sags 20 cm');
+    expect(explain({ ...verdict, sag: 900, works: false }, 4)).toContain('can’t carry its own weight');
   });
 
   test('a shell bred for it can be built, a wild one cannot', () => {

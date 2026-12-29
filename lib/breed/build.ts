@@ -5,6 +5,7 @@ import { sag } from './weight';
 /** Thickness and width of ordinary laths (mm), thickest first. */
 export const LATHS = [[30, 50], [25, 50], [20, 40], [15, 40], [12, 30]] as const;
 export type LathSize = readonly [number, number];
+export const THINNEST: LathSize = LATHS[LATHS.length - 1]!;
 
 /** Stretch at the surface of a lath, in percent, that straight timber without knots takes: a radius of 100 × its thickness. */
 export const STRETCH_LIMIT = 0.5;
@@ -53,10 +54,22 @@ export type Verdict = {
 
 /** Whether a finished shell can be built from laths, bolts and cable bracing. Wind, snow and buckling are not checked. */
 export const judge = (mats: Mats): Verdict => {
-  const lath = lathFor(mats) ?? LATHS.at(-1)!;
+  const lath = lathFor(mats) ?? THINNEST;
   const tight = tightShare(mats, lath);
   const single = sag(mats, lath);
   const layers = single <= SAG_LIMIT ? 1 : 2;
   const moved = layers === 1 ? single : sag(mats, lath, 2);
   return { lath, layers, tight, sag: moved, works: tight <= SPOTS && moved <= SAG_LIMIT };
+};
+
+/** The verdict in one sentence, with what stands in the way. */
+export const explain = ({ lath: [thickness, width], layers, tight, sag: moved, works }: Verdict, height: number): string => {
+  const laths = `${thickness} × ${width} mm laths${layers === 2 ? ' in two layers' : ''}`;
+  if (works) return `Can be built from ${laths}, braced with cables. Wind, snow and buckling are not checked.`;
+  const reasons = [
+    tight > SPOTS && `${Math.max(2, Math.round(tight * 100))}% of the bends are too tight, even for ${laths}`,
+    // Beyond this the sum no longer says how far, only that it fails.
+    moved > SAG_LIMIT && (moved > 0.2 ? 'it can’t carry its own weight' : `it sags ${Math.round(moved * height * 100)} cm under its own weight`)
+  ];
+  return `Can’t be built yet: ${reasons.filter(Boolean).join(', and ')}.`;
 };

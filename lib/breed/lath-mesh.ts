@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
+import { lathFor, stretch, STRETCH_LIMIT, THINNEST } from './build';
 import { LAB_SHADER, surfaceBending } from './curvature';
 import { chain, type Piece, RING, visibleLaths } from './laths';
-import { type Mats, STEPS, TIGHT_BEND } from './mat';
+import { type Mats, STEPS } from './mat';
 
 const WOOD = ['#e8b56c', '#ffdfa6', '#e8b56c', '#ffdfa6', '#8a4b2a'].map((colour) => new THREE.Color(colour));
 const TIGHT = new THREE.Color('#f07a24');
@@ -32,7 +33,8 @@ export const lathMaterial = (): THREE.Material => {
 
 /** Every lath as one bent strip through all its crossings. */
 export const lathGeometry = (mats: Mats, view: View): THREE.BufferGeometry => {
-  const { position, normal, bend, size } = mats;
+  const { position, normal, size } = mats;
+  const tight = view === 'tight' ? stretch(mats, lathFor(mats) ?? THINNEST) : null;
   const pieces = visibleLaths(mats);
   /** Short straight parts between two crossings, enough to look bent; fewer while the shell is moving. */
   const parts = mats.steps < STEPS ? 2 : 5;
@@ -71,8 +73,8 @@ export const lathGeometry = (mats: Mats, view: View): THREE.BufferGeometry => {
       const [here, next] = [n % ends.length, (n + 1) % ends.length];
       const side = ups[here]!.clone().lerp(ups[next]!, share).cross(along).normalize();
       const up = along.clone().cross(side);
-      const bent = Math.max(...ends[share < 0.5 ? here : next]!.map((crossing) => bend[crossing]!)) / TIGHT_BEND;
-      const colour = view !== 'tight' || closed || bent <= 1 ? WOOD[layer]! : bent > 1.5 ? TOO_TIGHT : TIGHT;
+      const bent = tight && !closed ? Math.max(...ends[share < 0.5 ? here : next]!.map((crossing) => tight[crossing]!)) / STRETCH_LIMIT : 0;
+      const colour = bent <= 1 ? WOOD[layer]! : bent > 1.5 ? TOO_TIGHT : TIGHT;
 
       /** Rings aren't part of the surface; below zero they stay wood. */
       const bending = [0, 1].map((c) => {
