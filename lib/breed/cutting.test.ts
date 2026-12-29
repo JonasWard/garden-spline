@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 
 import { byLength, OVERHANG, planCutting } from './cutting';
 import { fromCode, randomShell } from './genes';
+import { joinAt, lengthsToBuy, LONGEST } from './joints';
 import { lathGeometry } from './lath-mesh';
 import { chain, visibleLaths } from './laths';
 import { LATH_SPACING, type Mats, raise } from './mat';
@@ -22,8 +23,10 @@ while (shells.length < 14) {
 describe('cutting plan', () => {
   test('every visible piece is in exactly one lath', () => {
     for (const shell of shells) {
-      const { laths } = planCutting(shell);
-      const pieces = visibleLaths(shell).length;
+      const { laths, verdict } = planCutting(shell);
+      // Doubled laths go where everything is double, and coinciding rings count once.
+      const coincide = shell.rings.length === 2 && shell.rings[0]!.crossings[0] === shell.rings[1]!.crossings[0];
+      const pieces = visibleLaths(shell).filter(({ layer }) => verdict.layers === 1 || layer < 2 || layer === 4).length - (coincide ? shell.rings[0]!.crossings.length : 0);
       expect(laths.reduce((sum, lath) => sum + lath.pieces.length, 0)).toBe(pieces);
       expect(new Set(laths.map(({ name }) => name)).size).toBe(laths.length);
     }
@@ -74,12 +77,64 @@ describe('cutting plan', () => {
   test('towers list their rings, and groups keep every lath', () => {
     for (const shell of shells) {
       const { laths, feet } = planCutting(shell);
-      expect(laths.filter(({ layer }) => layer === 'R').length).toBe(shell.rings.length);
+      expect(laths.filter(({ layer }) => layer === 'R').length).toBe(new Set(shell.rings.map(({ crossings }) => crossings[0])).size);
       expect(byLength(laths).flatMap(({ names }) => names).length).toBe(laths.length);
       expect(feet.length).toBeGreaterThan(1);
       for (const { lift } of feet) expect(lift).toBeLessThan(5);
     }
   });
+});
+
+describe('joints', () => {
+  test('pieces can be bought, overlap by one stretch and add up to the lath', () => {
+    for (const shell of shells) {
+      const { laths, spacing, verdict } = planCutting(shell);
+      for (const { layer, length, parts, joints } of laths) {
+        if (layer === 'R') continue;
+        expect(joints.length).toBe(verdict.layers);
+        const overlaps = joints.flat().length * (spacing + 2 * OVERHANG);
+        expect(parts.reduce((sum, part) => sum + part.length, 0) - overlaps).toBeCloseTo(length * verdict.layers, 6);
+        for (const part of parts) expect(part.length).toBeLessThanOrEqual(LONGEST);
+      }
+      const names = laths.flatMap(({ parts }) => parts.map(({ name }) => name));
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
+  test('the second layer is joined in other places than the first', () => {
+    // Bred until they could be built, both in two layers.
+    for (const code of ['JBfPZj_sY8sbusaGA', 'G-ciA2P5Yl5TAKlf5iNUaGf34lFPit0qqC0JR']) {
+      const joined = planCutting(raise(fromCode(code)!)).laths.filter(({ joints }) => joints.flat().length > 0);
+      expect(joined.length).toBeGreaterThan(5);
+      const same = joined.filter(({ joints: [first, second] }) => first!.some((n) => second!.includes(n)));
+      expect(same.length / joined.length).toBeLessThan(0.05);
+    }
+  });
+
+  test('they avoid tight bends and joints beside them, with as few as possible', () => {
+    expect(joinAt(7, 7, () => 0, () => false)).toEqual([]);
+    expect(joinAt(12, 7, () => 0, () => false)).toHaveLength(1);
+    // One piece takes 7 stretches, so a single joint can be at 5 or 6.
+    expect(joinAt(12, 7, (n) => (n === 5 ? 1 : 0), () => false)).toEqual([6]);
+    expect(joinAt(12, 7, () => 0, (n) => n === 6)).toEqual([5]);
+  });
+
+  test('short pieces share a length from the shop', () => {
+    expect(lengthsToBuy([3.6, 1.9, 2.0, 0.39])).toBe(2);
+    // Every cut takes 3 mm, so this no longer fits.
+    expect(lengthsToBuy([3.6, 0.4])).toBe(2);
+    expect(lengthsToBuy([2.1, 2.1, 2.1])).toBe(3);
+  });
+});
+
+test('bracing covers both diagonals of every square once', () => {
+  for (const shell of shells) {
+    const { position: P, size, squares } = shell;
+    const diagonal = (a: number, b: number) => size * Math.hypot(...[0, 1, 2].map((c) => P[3 * a + c]! - P[3 * b + c]!));
+    const all = squares.reduce((sum, [a, b, c, d]) => sum + diagonal(a, c) + diagonal(b, d), 0);
+    const { cables } = planCutting(shell);
+    expect(cables.reduce((sum, length) => sum + length, 0) - cables.length * 0.3).toBeCloseTo(all, 4);
+  }
 });
 
 test('laths are drawn whole: every ring closes and no corner is missing', () => {

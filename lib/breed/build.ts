@@ -9,6 +9,8 @@ export const THINNEST: LathSize = LATHS[LATHS.length - 1]!;
 
 /** Stretch at the surface of a lath, in percent, that straight timber without knots takes: a radius of 100 × its thickness. */
 export const STRETCH_LIMIT = 0.5;
+/** Smallest radius for a lath of this thickness (m). */
+export const smallestRadius = ([thickness]: LathSize): number => thickness / 20 / STRETCH_LIMIT;
 /** Share of the bends that may be tighter; these few spots need a thinner lath or steam. */
 const SPOTS = 0.01;
 

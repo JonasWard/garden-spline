@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { explain, judge, missing, type Verdict } from '@/lib/breed/build';
-import { byLength, type CuttingPlan, planCutting } from '@/lib/breed/cutting';
+import { type CuttingPlan, planCutting } from '@/lib/breed/cutting';
 import { labOf } from '@/lib/breed/curvature';
-import { toPdf, toSvg } from '@/lib/breed/drawing';
+import { shoppingList, toPdf, toSvg } from '@/lib/breed/drawing';
 import { GardenScene } from '@/lib/breed/garden-scene';
 import { cross, fromCode, GARDENS, mutate, randomShell, type Shell, toCode } from '@/lib/breed/genes';
 import type { View } from '@/lib/breed/lath-mesh';
@@ -96,6 +96,7 @@ export const Breeder: React.FC = () => {
     mats: null as Mats | null,
     /** The last shell that was checked for building, and how far it is from that. */
     judged: null as Mats | null,
+    verdict: null as Verdict | null,
     missing: Infinity,
     relatives: NONE,
     buildable: false,
@@ -122,7 +123,7 @@ export const Breeder: React.FC = () => {
     while (mats.steps < STEPS) mats.step();
     mats.measure();
     const verdict = known ?? judge(mats);
-    Object.assign(live.current, { judged: mats, missing: missing(verdict), dirty: true });
+    Object.assign(live.current, { judged: mats, verdict, missing: missing(verdict), dirty: true });
     setVerdict({ text: explain(verdict, mats.height), works: verdict.works });
   }, []);
 
@@ -353,7 +354,7 @@ export const Breeder: React.FC = () => {
     const { mats } = live.current;
     if (!mats || drawings) return setDrawings(null);
     if (live.current.judged !== mats) check(mats);
-    const plan = planCutting(mats);
+    const plan = planCutting(mats, live.current.verdict!);
     setDrawings({ plan, picture: `data:image/svg+xml,${encodeURIComponent(toSvg(plan))}` });
   };
   const save = (content: Blob, name: string) => {
@@ -448,8 +449,7 @@ export const Breeder: React.FC = () => {
           <section className="breeder-drawings" aria-label="Drawings">
             <img src={drawings.picture} alt="The flat mat with every lath in place" />
             <p>
-              {drawings.plan.laths.length} laths, {drawings.plan.laths.reduce((sum, { length }) => sum + length, 0).toFixed(0)} m in all,
-              the longest {byLength(drawings.plan.laths)[0]?.length.toFixed(2)} m. {drawings.plan.bolts} bolts.
+              To buy: {shoppingList(drawings.plan).slice(0, 4).map(([amount, thing]) => `${amount} ${thing.split(',')[0]}`).join(', ')}.
             </p>
             <div>
               <button type="button" className="is-main" onClick={async () => save(await toPdf(drawings.plan, address()), 'timber-shell.pdf')}>
