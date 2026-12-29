@@ -449,7 +449,7 @@ export const Breeder: React.FC = () => {
           <section className="breeder-drawings" aria-label="Drawings">
             <img src={drawings.picture} alt="The flat mat with every lath in place" />
             <p>
-              To buy: {shoppingList(drawings.plan).slice(0, 4).map(([amount, thing]) => `${amount} ${thing.split(',')[0]}`).join(', ')}.
+              To buy: {shoppingList(drawings.plan).slice(0, drawings.plan.blocks > 0 ? 4 : 3).map(([amount, thing]) => `${amount} ${thing.split(',')[0]}`).join(', ')}.
             </p>
             <div>
               <button type="button" className="is-main" onClick={async () => save(await toPdf(drawings.plan, address()), 'timber-shell.pdf')}>
