@@ -65,6 +65,29 @@
   pointer-events: auto;
 }
 
+/* Paler towards the bottom, where the surface is flatter. */
+.breeder-legend {
+  position: absolute;
+  bottom: 0.75rem;
+  left: calc(0.75rem + env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: repeat(7, 1.5rem);
+  grid-template-rows: repeat(4, 0.8rem) auto;
+  margin: 0;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  background: rgb(38 48 31 / 0.85);
+  pointer-events: none;
+}
+
+.breeder-legend figcaption {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
 .breeder-drawings {
   position: absolute;
   inset: 0.75rem;
@@ -177,6 +200,11 @@
   .breeder-choices {
     inset: auto auto 0.5rem calc(0.75rem + env(safe-area-inset-left));
     flex-direction: column-reverse;
+  }
+
+  .breeder-legend {
+    top: calc(0.75rem + env(safe-area-inset-top));
+    bottom: auto;
   }
 
   .breeder-relatives {

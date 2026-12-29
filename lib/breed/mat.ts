@@ -89,12 +89,13 @@ export class Mats {
    * below are drawn to, since a single row would give way. Height is left free.
    */
   readonly rings: { crossings: number[]; pull: Map<number, [number, number]> }[] = [];
+  /** Next crossings to the right, left, front and back of every crossing. */
+  readonly neighbours: (readonly (number | undefined)[])[] = [];
   /** Corners of the squares between laths, for telling where one mat meets another. */
   readonly squares: [number, number, number, number][] = [];
   steps = 0;
 
   private readonly bends: number[] = [];
-  private readonly neighbours: (readonly (number | undefined)[])[] = [];
   private readonly held = new Map<number, [number, number, number]>();
   private readonly free: Uint8Array;
   private readonly velocity: Float64Array;

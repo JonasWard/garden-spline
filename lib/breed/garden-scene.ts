@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { lathGeometry } from './lath-mesh';
+import { lathGeometry, lathMaterial, type View } from './lath-mesh';
 import { groundHeight, type Mats } from './mat';
 
 const FIELD = 90;
@@ -131,10 +131,7 @@ export class GardenScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(38, 1, 0.3, 260);
   private readonly scene = new THREE.Scene();
-  private readonly laths = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    new THREE.MeshStandardMaterial({ roughness: 0.75, vertexColors: true })
-  );
+  private readonly laths = new THREE.Mesh(new THREE.BufferGeometry(), lathMaterial());
   private readonly poles = new THREE.Group();
   private readonly gardens = new Map<number, THREE.Group>();
   private readonly pole = new THREE.MeshLambertMaterial({ color: '#4a3527' });
@@ -172,11 +169,11 @@ export class GardenScene {
     for (const [key, group] of this.gardens) group.visible = key === garden;
   }
 
-  show(mats: Mats, showBends: boolean) {
+  show(mats: Mats, view: View) {
     this.showGarden(mats.garden);
     const P = mats.position;
     this.laths.geometry.dispose();
-    this.laths.geometry = lathGeometry(mats, showBends);
+    this.laths.geometry = lathGeometry(mats, view);
 
     this.poles.clear();
     for (const k of mats.feet) {

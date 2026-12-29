@@ -90,7 +90,7 @@ test('laths are drawn whole: every ring closes and no corner is missing', () => 
       expect(ring.map(({ from }) => from[0]).sort()).toEqual([...crossings].sort());
       expect(ring.at(-1)!.to).toEqual(ring[0]!.from);
     }
-    const { attributes, index } = lathGeometry(shell, true);
+    const { attributes, index } = lathGeometry(shell, 'curvature');
     expect(attributes.position!.array.every(Number.isFinite)).toBe(true);
     expect(attributes.normal!.array.every(Number.isFinite)).toBe(true);
     expect(Array.from(index!.array).every((k) => k < attributes.position!.count)).toBe(true);

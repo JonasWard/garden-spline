@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { byLength, type CuttingPlan, planCutting } from '@/lib/breed/cutting';
+import { labOf } from '@/lib/breed/curvature';
 import { toPdf, toSvg } from '@/lib/breed/drawing';
 import { GardenScene } from '@/lib/breed/garden-scene';
 import { cross, fromCode, GARDENS, mutate, randomShell, type Shell, toCode } from '@/lib/breed/genes';
+import type { View } from '@/lib/breed/lath-mesh';
 import { Mats, settled, STEPS, TIGHT_BEND } from '@/lib/breed/mat';
 import type { RaiseRequest, RaiseResult } from '@/lib/breed/raise.worker';
 
@@ -53,7 +55,7 @@ export const Breeder: React.FC = () => {
   const [current, setCurrent] = useState<{ code: string; garden: number; tower: boolean } | null>(null);
   const [family, setFamily] = useState<Family>('Both');
   const [wild, setWild] = useState(0.8);
-  const [showBends, setShowBends] = useState(false);
+  const [view, setView] = useState<View>('wood');
   const [copied, setCopied] = useState(false);
   const [drawings, setDrawings] = useState<{ plan: CuttingPlan; picture: string; tight: number } | null>(null);
 
@@ -67,7 +69,7 @@ export const Breeder: React.FC = () => {
     requests: 0,
     worker: null as Worker | null,
     wild: 0.8,
-    showBends: false,
+    view: 'wood' as View,
     dirty: true,
     turn: -1.15,
     tilt: 0.2,
@@ -161,7 +163,7 @@ export const Breeder: React.FC = () => {
       if (!works && job.tries < MAX_TRIES) return propose(job.slot, job.tries + 1);
       const shell = fromCode(code)!;
       const mats = settled(shell, position);
-      small.show(mats, false);
+      small.show(mats, 'wood');
       const { distance, height } = viewOf(mats);
       small.look(-1.05, shell.tower ? 0.14 : 0.3, { distance: distance * (shell.tower ? 0.95 : 0.86), height });
       small.render();
@@ -180,7 +182,7 @@ export const Breeder: React.FC = () => {
         state.dirty = true;
       }
       if (state.drifting) state.turn += 0.0008;
-      if (state.dirty) large.show(mats, state.showBends);
+      if (state.dirty) large.show(mats, state.view);
       if (state.dirty || state.drifting) {
         // On a tall, narrow screen the shell needs more distance to fit across.
         const distance = state.distance * Math.max(1, 1.25 / large.camera.aspect);
@@ -318,6 +320,21 @@ export const Breeder: React.FC = () => {
             ))}
           </div>
         </div>
+        {view === 'curvature' && (
+          <figure className="breeder-legend" aria-label="Blue bends like a saddle, yellow bends one way only, red like a dome. Paler is flatter.">
+            {[1, 0.75, 0.5, 0.25].flatMap((degree) =>
+              [-1, -0.67, -0.33, 0, 0.33, 0.67, 1].map((type) => {
+                const [l, a, b] = labOf(degree, type);
+                return <i key={`${degree},${type}`} style={{ background: `lab(${l} ${a} ${b})` }} />;
+              })
+            )}
+            <figcaption>
+              <span>Saddle</span>
+              <span>Single</span>
+              <span>Dome</span>
+            </figcaption>
+          </figure>
+        )}
         {drawings && (
           <section className="breeder-drawings" aria-label="Drawings">
             <img src={drawings.picture} alt="The flat mat with every lath in place" />
@@ -359,17 +376,20 @@ export const Breeder: React.FC = () => {
         >
           Raise again
         </button>
-        <button
-          type="button"
-          aria-pressed={showBends}
-          onClick={() => {
-            live.current.showBends = !showBends;
-            live.current.dirty = true;
-            setShowBends(!showBends);
-          }}
-        >
-          Tight bends
-        </button>
+        {([['tight', 'Tight bends'], ['curvature', 'Curvature']] as const).map(([name, label]) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={view === name}
+            onClick={() => {
+              const next = view === name ? 'wood' : name;
+              Object.assign(live.current, { view: next, dirty: true });
+              setView(next);
+            }}
+          >
+            {label}
+          </button>
+        ))}
         <button type="button" aria-pressed={drawings !== null} onClick={showDrawings}>
           Drawings
         </button>
