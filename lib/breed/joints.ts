@@ -26,12 +26,12 @@ export const joinAt = (stretches: number, most: number, tightness: (n: number) =
 const CUT = 0.003;
 
 /** How many full lengths to buy for all pieces: the longest first, each from the first length with enough left. */
-export const lengthsToBuy = (pieces: number[]): number => {
+export const lengthsToBuy = (pieces: number[], longest = LONGEST): number => {
   const left: number[] = [];
   for (const piece of [...pieces].sort((a, b) => b - a)) {
     const from = left.findIndex((rest) => rest >= piece);
     if (from >= 0) left[from]! -= piece + CUT;
-    else left.push(LONGEST - piece - CUT);
+    else left.push(longest - piece - CUT);
   }
   return left.length;
 };

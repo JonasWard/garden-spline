@@ -80,6 +80,8 @@ export class Mats {
   readonly lattice: number[] = [];
   /** Place of every crossing on the flat mat (m), along its laths; a tower is unrolled. Two numbers each. */
   readonly flat: number[] = [];
+  /** Laths in each direction of a tower. */
+  around = 0;
   /** Width of the unrolled mat of a tower, where its left and right edges meet (m). */
   seam: number | null = null;
   /** How many laths there are around every crossing, from {@link OPENEST} to 1 (dense). */
@@ -96,6 +98,10 @@ export class Mats {
   /** Corners of the squares between laths, for telling where one mat meets another. */
   readonly squares: [number, number, number, number][] = [];
   steps = 0;
+  /** Whether {@link thin} has left only the laths for a table model. */
+  thinned = false;
+  /** Crossings without any lath; they follow their neighbours. */
+  private readonly loose: number[] = [];
 
   /** Three crossings in a row on every lath. */
   readonly bends: number[] = [];
@@ -126,6 +132,81 @@ export class Mats {
     this.bend = new Float32Array(start.length / 3);
     this.free = new Uint8Array(start.length / 3).fill(1);
     for (const k of this.held.keys()) this.free[k] = 0;
+  }
+
+  /**
+   * Keeps every second or third lath and, up to `reach` crossings away, those that run through the crossings in `through`. Bends are only resisted where laths
+   * remain, so the shell finds its own shape, as a table model would.
+   */
+  thin(every: number, through: Iterable<number>, reach: number) {
+    const wanted = new Set<string>();
+    for (const k of through) {
+      for (const layer of [0, 1]) {
+        for (const side of [0, 1]) {
+          // Neighbours are listed as right, left, front and back.
+          for (let [n, steps] = [k as number | undefined, 0]; n !== undefined && steps <= reach && !wanted.has(`${layer}${side}:${n}`); steps++) {
+            wanted.add(`${layer}${side}:${n}`);
+            n = this.neighbours[n]![2 * layer + side];
+          }
+        }
+      }
+    }
+    const stays = this.layer.map((layer, n) => {
+      const [a, b] = [this.laths[2 * n]!, this.laths[2 * n + 1]!];
+      const isWanted = [0, 1].some((side) => wanted.has(`${layer}${side}:${a}`) && wanted.has(`${layer}${side}:${b}`));
+      return this.lattice[2 * a + 1 - layer]! % every === 0 || isWanted;
+    });
+    this.dropDangling(stays);
+    const [laths, layers] = [this.laths.filter((_, n) => stays[Math.floor(n / 2)]), this.layer.filter((_, n) => stays[n])];
+    const piece = (a: number, b: number) => a * 100_000 + b;
+    const there = new Set(layers.map((_, n) => piece(laths[2 * n]!, laths[2 * n + 1]!)));
+    const bends: number[] = [];
+    for (let n = 0; n < this.bends.length; n += 3) {
+      const [a, b, c] = [this.bends[n]!, this.bends[n + 1]!, this.bends[n + 2]!];
+      if (there.has(piece(a, b)) && there.has(piece(b, c))) bends.push(a, b, c);
+    }
+    this.laths.splice(0, Infinity, ...laths);
+    this.layer.splice(0, Infinity, ...layers);
+    this.bends.splice(0, Infinity, ...bends);
+    const used = new Set(laths);
+    this.matOf.forEach((_, k) => {
+      if (used.has(k)) return;
+      this.loose.push(k);
+      if (this.held.delete(k)) this.free[k] = 1;
+    });
+    this.thinned = true;
+  }
+
+  /** Takes out laths that cross fewer than two others, unless one stands on a foot, until none are left. */
+  private dropDangling(stays: boolean[]) {
+    for (let dropped = true; dropped; ) {
+      dropped = false;
+      const pieces = this.layer.flatMap((layer, n) => (stays[n] ? [{ n, layer, a: this.laths[2 * n]!, b: this.laths[2 * n + 1]! }] : []));
+      const from = new Map(pieces.map((piece) => [`${piece.layer}:${piece.a}`, piece]));
+      const inner = new Set(pieces.map(({ layer, b }) => `${layer}:${b}`));
+      const runsThrough = (k: number, layer: number) => from.has(`${layer}:${k}`) || inner.has(`${layer}:${k}`);
+      for (const first of pieces) {
+        if (inner.has(`${first.layer}:${first.a}`)) continue;
+        const [whole, crossings] = [[first.n], [first.a, first.b]];
+        for (let next = from.get(`${first.layer}:${first.b}`); next; next = from.get(`${next.layer}:${next.b}`)) {
+          whole.push(next.n);
+          crossings.push(next.b);
+        }
+        const ties = crossings.filter((k) => runsThrough(k, 1 - first.layer)).length;
+        if (ties >= 2 || crossings.some((k) => this.feet.includes(k))) continue;
+        for (const n of whole) stays[n] = false;
+        dropped = true;
+      }
+    }
+  }
+
+  private followNeighbours() {
+    const P = this.position;
+    const loose = new Set(this.loose);
+    for (const k of this.loose) {
+      const near = this.neighbours[k]!.filter((n): n is number => n !== undefined && !loose.has(n));
+      for (let c = 0; c < 3 && near.length > 0; c++) P[3 * k + c] = near.reduce((sum, n) => sum + P[3 * n + c]!, 0) / near.length;
+    }
   }
 
   /** Height of the ground, in the same measure as {@link position}. */
@@ -209,6 +290,7 @@ export class Mats {
     /** Width of one diamond; two rows are as high as it is wide while the laths cross at right angles. */
     const width = LATH_SPACING * Math.SQRT2;
     const radius = (around * width) / (2 * Math.PI);
+    this.around = around;
     this.seam = around * width;
     const places: { s: number; j: number; angle: number; t: number }[] = [];
     const index = new Map<number, number>();
@@ -403,6 +485,7 @@ export class Mats {
     }
     this.steps++;
     if (this.steps === STEPS) this.trueUp();
+    this.followNeighbours();
   }
 
   /**

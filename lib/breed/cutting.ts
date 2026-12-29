@@ -59,7 +59,7 @@ const FASTENING = 0.15;
 const LAYER_NAMES = ['B', 'A', 'D', 'D', 'R'] as const;
 
 /** Everything needed to saw, lay out and raise a finished shell. */
-export const planCutting = (shell: Mats, verdict: Verdict = judge(shell)): CuttingPlan => {
+export const planCutting = (shell: Mats, verdict: Verdict = judge(shell), longest = LONGEST): CuttingPlan => {
   const { matOf, size, squares } = shell;
   const [P, flat] = [shell.position.map((value) => value * size), shell.flat.map((value) => value * size)];
   const seam = shell.seam === null ? null : shell.seam * size;
@@ -88,7 +88,7 @@ export const planCutting = (shell: Mats, verdict: Verdict = judge(shell)): Cutti
   };
   const wrap = (x: number) => (seam === null ? x : (x + seam) % seam);
   const between = ({ from, to }: Lath['pieces'][number], share: number): Point => [wrap(from[0] + (to[0] - from[0]) * share), from[1] + (to[1] - from[1]) * share];
-  const most = Math.floor((LONGEST - 2 * OVERHANG) / spacing);
+  const most = Math.floor((longest - 2 * OVERHANG) / spacing);
   /** Joints so far, to keep them apart. */
   const joined: { mat: number; layer: number; second: number; at: Point }[] = [];
   /** Doubled laths are only for looks where everything is double. */
