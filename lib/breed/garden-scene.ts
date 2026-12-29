@@ -1,15 +1,8 @@
 import * as THREE from 'three';
 
-import { RING, visibleLaths } from './laths';
-import { groundHeight, type Mats, TIGHT_BEND } from './mat';
+import { lathGeometry } from './lath-mesh';
+import { groundHeight, type Mats } from './mat';
 
-const WOOD = [new THREE.Color('#e8b56c'), new THREE.Color('#ffdfa6')] as const;
-const RING_WOOD = new THREE.Color('#8a4b2a');
-const TIGHT = new THREE.Color('#f07a24');
-const TOO_TIGHT = new THREE.Color('#d1232a');
-const MAX_LATHS = 9000;
-/** Height of each layer above or below the middle of the shell (m). */
-const LAYERS = [-0.022, 0.022, 0.066, 0.11, -0.07];
 const FIELD = 90;
 
 /** Repeatable scatter, so the garden looks the same on every visit. */
@@ -138,7 +131,10 @@ export class GardenScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(38, 1, 0.3, 260);
   private readonly scene = new THREE.Scene();
-  private readonly laths: THREE.InstancedMesh;
+  private readonly laths = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({ roughness: 0.75, vertexColors: true })
+  );
   private readonly poles = new THREE.Group();
   private readonly gardens = new Map<number, THREE.Group>();
   private readonly pole = new THREE.MeshLambertMaterial({ color: '#4a3527' });
@@ -160,7 +156,6 @@ export class GardenScene {
     sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
 
-    this.laths = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.75 }), MAX_LATHS);
     this.laths.castShadow = true;
     this.laths.receiveShadow = true;
     this.laths.frustumCulled = false;
@@ -179,38 +174,9 @@ export class GardenScene {
 
   show(mats: Mats, showBends: boolean) {
     this.showGarden(mats.garden);
-    const { position: P, normal, bend } = mats;
-    const pieces = visibleLaths(mats);
-    const [a, b, along, up, side] = Array.from({ length: 5 }, () => new THREE.Vector3()) as [
-      THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3
-    ];
-    const matrix = new THREE.Matrix4();
-    const colour = new THREE.Color();
-    const middle = (into: THREE.Vector3, [p, q]: readonly [number, number]) =>
-      into.set(P[3 * p]! + P[3 * q]!, P[3 * p + 1]! + P[3 * q + 1]!, P[3 * p + 2]! + P[3 * q + 2]!).multiplyScalar(0.5);
-    const count = Math.min(pieces.length, MAX_LATHS);
-    for (let n = 0; n < count; n++) {
-      const { from, to, layer } = pieces[n]!;
-      const [p, q] = [from[0], to[0]];
-      middle(a, from);
-      middle(b, to);
-      up.fromArray(normal, 3 * p);
-      along.subVectors(b, a);
-      const length = along.length() || 1;
-      along.divideScalar(length);
-      side.crossVectors(up, along).normalize();
-      up.crossVectors(along, side);
-      a.add(b).multiplyScalar(0.5).addScaledVector(up, LAYERS[layer]!);
-      matrix.makeBasis(along.multiplyScalar(length + 0.05), side.multiplyScalar(0.095), up.multiplyScalar(0.04)).setPosition(a);
-      this.laths.setMatrixAt(n, matrix);
-      const bent = showBends ? Math.max(bend[p]!, bend[q]!) / TIGHT_BEND : 0;
-      if (layer === RING) colour.copy(RING_WOOD);
-      else colour.copy(bent > 1.5 ? TOO_TIGHT : bent > 1 ? TIGHT : WOOD[(layer % 2) as 0 | 1]);
-      this.laths.setColorAt(n, colour);
-    }
-    this.laths.count = count;
-    this.laths.instanceMatrix.needsUpdate = true;
-    if (this.laths.instanceColor) this.laths.instanceColor.needsUpdate = true;
+    const P = mats.position;
+    this.laths.geometry.dispose();
+    this.laths.geometry = lathGeometry(mats, showBends);
 
     this.poles.clear();
     for (const k of mats.feet) {

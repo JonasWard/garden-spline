@@ -58,3 +58,18 @@ export const visibleLaths = (mats: Mats): Piece[] => {
   }
   return pieces;
 };
+
+/** Joins pieces of one layer that continue each other into whole laths. */
+export const chain = (pieces: Piece[]): Piece[][] => {
+  const key = (end: Piece['from']) => `${end[0]},${end[1]}`;
+  const left = new Map(pieces.map((piece) => [key(piece.from), piece]));
+  const ends = new Set(pieces.map((piece) => key(piece.to)));
+  // A ring has no beginning, so after the laths any piece that is still left will do.
+  return [...pieces.filter((piece) => !ends.has(key(piece.from))), ...pieces]
+    .map((first) => {
+      const whole: Piece[] = [];
+      for (let next: Piece | undefined = first; next && left.delete(key(next.from)); next = left.get(key(next.to))) whole.push(next);
+      return whole;
+    })
+    .filter((whole) => whole.length > 0);
+};

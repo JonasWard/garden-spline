@@ -2,7 +2,8 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 
 import { byLength, OVERHANG, planCutting } from './cutting';
 import { fromCode, randomShell } from './genes';
-import { visibleLaths } from './laths';
+import { lathGeometry } from './lath-mesh';
+import { chain, visibleLaths } from './laths';
 import { LATH_SPACING, type Mats, raise } from './mat';
 
 setDefaultTimeout(60_000);
@@ -79,6 +80,21 @@ describe('cutting plan', () => {
       for (const { lift } of feet) expect(lift).toBeLessThan(5);
     }
   });
+});
+
+test('laths are drawn whole: every ring closes and no corner is missing', () => {
+  for (const shell of shells) {
+    const rings = chain(visibleLaths(shell).filter(({ layer }) => layer === 4));
+    for (const { crossings } of shell.rings) {
+      const ring = rings.find((whole) => whole.some(({ from }) => from[0] === crossings[0]))!;
+      expect(ring.map(({ from }) => from[0]).sort()).toEqual([...crossings].sort());
+      expect(ring.at(-1)!.to).toEqual(ring[0]!.from);
+    }
+    const { attributes, index } = lathGeometry(shell, true);
+    expect(attributes.position!.array.every(Number.isFinite)).toBe(true);
+    expect(attributes.normal!.array.every(Number.isFinite)).toBe(true);
+    expect(Array.from(index!.array).every((k) => k < attributes.position!.count)).toBe(true);
+  }
 });
 
 test('a finished shell stays as it is, however many steps are asked for', () => {

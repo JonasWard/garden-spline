@@ -1,4 +1,4 @@
-import { type Piece, RING, visibleLaths } from './laths';
+import { chain, type Piece, RING, visibleLaths } from './laths';
 import { groundHeight, LATH_SPACING, type Mats } from './mat';
 
 /** Wood beyond the first and last crossing, so that the bolt there does not split the end (m). */
@@ -32,20 +32,6 @@ export type Foot = {
 export type CuttingPlan = { laths: Lath[]; feet: Foot[]; bolts: number; seam: number | null; mats: number };
 
 const LAYER_NAMES = ['B', 'A', 'D', 'D', 'R'] as const;
-
-/** Joins pieces that continue each other into whole laths. */
-const chain = (pieces: Piece[]): Piece[][] => {
-  const key = (end: Piece['from']) => `${end[0]},${end[1]}`;
-  const byStart = new Map(pieces.map((piece) => [key(piece.from), piece]));
-  const ends = new Set(pieces.map((piece) => key(piece.to)));
-  return pieces
-    .filter((piece) => !ends.has(key(piece.from)))
-    .map((first) => {
-      const whole = [first];
-      for (let next = byStart.get(key(first.to)); next; next = byStart.get(key(next.to))) whole.push(next);
-      return whole;
-    });
-};
 
 /** Everything needed to saw, lay out and raise a finished shell. */
 export const planCutting = (shell: Mats): CuttingPlan => {
