@@ -147,6 +147,14 @@ export const readTower = (row: number[]) => {
   };
 };
 
+/** Where a tower starts above its feet and ends below its petals at this angle, as shares of its height. */
+export const towerEdges = (plan: TowerPlan, angle: number): [number, number] => {
+  // Feet keep some width, so that every one has crossings on the ground.
+  const arch = plan.arch * Math.max(0, (Math.abs(Math.sin((plan.feet * (angle - plan.turn)) / 2)) ** 0.8 - 0.55) / 0.45);
+  const petal = plan.petal * (1 - Math.abs(Math.cos((plan.petals * (angle - plan.turn)) / 2)) ** 1.2);
+  return [arch, 1 - petal];
+};
+
 const pick = (random: Random, count: number) => Math.min(Math.floor(random() * count), count - 1);
 
 export const randomShell = (random: Random, garden = pick(random, GARDENS.length), tower = false, large = false): Shell => {

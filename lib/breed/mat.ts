@@ -1,4 +1,4 @@
-import { footPlace, isInside, type MatPlan, readShell, readTower, type Shell, type TowerPlan } from './genes';
+import { footPlace, isInside, type MatPlan, readShell, readTower, type Shell, towerEdges, type TowerPlan } from './genes';
 
 /** Distance between laths (m). */
 export const LATH_SPACING = 0.5;
@@ -286,7 +286,7 @@ export class Mats {
 
   /** A mat rolled into a tube, with its laths running diagonally so that it can widen and narrow. */
   private rollUp(plan: TowerPlan, start: number[]) {
-    const { around, tall, turn } = plan;
+    const { around, tall } = plan;
     /** Width of one diamond; two rows are as high as it is wide while the laths cross at right angles. */
     const width = LATH_SPACING * Math.SQRT2;
     const radius = (around * width) / (2 * Math.PI);
@@ -299,10 +299,8 @@ export class Mats {
       for (let s = j % 2; s < 2 * around; s += 2) {
         const angle = (s / around) * Math.PI;
         const t = j / tall;
-        // Feet keep some width, so that every one has crossings on the ground.
-        const arch = plan.arch * Math.max(0, (Math.abs(Math.sin((plan.feet * (angle - turn)) / 2)) ** 0.8 - 0.55) / 0.45);
-        const petal = plan.petal * (1 - Math.abs(Math.cos((plan.petals * (angle - turn)) / 2)) ** 1.2);
-        if (t < arch || t > 1 - petal) continue;
+        const [bottom, top] = towerEdges(plan, angle);
+        if (t < bottom || t > top) continue;
         index.set(key(s, j), places.length);
         places.push({ s, j, angle, t });
       }
