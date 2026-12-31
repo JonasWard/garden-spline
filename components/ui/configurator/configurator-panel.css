@@ -196,3 +196,10 @@
   width: 6rem;
   min-width: 0;
 }
+
+/* The settings buttons need the first row to themselves. */
+@media (max-width: 460px) {
+  .configurator-page > .mode-switch {
+    top: calc(4.75rem + env(safe-area-inset-top));
+  }
+}

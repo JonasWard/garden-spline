@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { ModeSwitch } from '@/components/ui/shared/ModeSwitch';
 import { explain, judge, missing, type Verdict } from '@/lib/breed/build';
 import { type CuttingPlan, planCutting } from '@/lib/breed/cutting';
 import { labOf } from '@/lib/breed/curvature';
@@ -80,6 +81,8 @@ export const Breeder: React.FC = () => {
   const [relatives, setRelatives] = useState<(Relative | null)[]>(NONE);
   const [favourites, setFavourites] = useState<Favourite[]>([]);
   const [current, setCurrent] = useState<{ code: string; garden: number; tower: boolean; large: boolean } | null>(null);
+  /** Configurator design in the address: made from this shell, or on its own if no shell is given with it. */
+  const [design, setDesign] = useState<{ state: string; own: boolean } | null>(null);
   const [verdict, setVerdict] = useState<{ text: string; works: boolean } | null>(null);
   const [buildable, setBuildable] = useState(false);
   /** Rounds left while breeding by itself. */
@@ -169,6 +172,9 @@ export const Breeder: React.FC = () => {
       if (!mats) for (let n = 0; n < STEPS * 0.75; n++) state.mats!.step();
       Object.assign(state, viewOf(state.mats!));
       if (remember) window.history[remember](null, '', `?shell=${code}`);
+      // Opening another shell writes an address without the design, which belonged to the one before.
+      const address = new URLSearchParams(window.location.search);
+      setDesign(address.has('state') ? { state: address.get('state')!, own: !fromCode(address.get('shell')) } : null);
       setDrawings(null);
       goOn(rounds);
       if (verdict && verdict.sag !== null) check(state.mats!, verdict);
@@ -216,7 +222,11 @@ export const Breeder: React.FC = () => {
     setFavourites(readFavourites());
     const fromAddress = () => fromCode(new URLSearchParams(window.location.search).get('shell'));
     open(fromAddress() ?? fromCode(FIRST)!, { remember: null });
-    const onBack = () => open(fromAddress() ?? fromCode(FIRST)!, { remember: null });
+    const page = window.location.pathname;
+    const onBack = () => {
+      // Back can also lead to another page, which is about to replace this one.
+      if (window.location.pathname === page) open(fromAddress() ?? fromCode(FIRST)!, { remember: null });
+    };
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
   }, [open]);
@@ -407,6 +417,12 @@ export const Breeder: React.FC = () => {
             live.current.dirty = true;
           }}
         />
+        <ModeSwitch
+          mode="breed"
+          shell={design?.own ? null : (current?.code ?? null)}
+          state={design?.state ?? null}
+          onLeave={() => goOn(0)}
+        />
         <div className="breeder-choices">
           <div role="group" aria-label="Garden">
             {GARDENS.map((name, garden) => (
@@ -475,6 +491,7 @@ export const Breeder: React.FC = () => {
       <div className="breeder-bar">
         <p role="status">
           {rounds > 0 && `Round ${ROUNDS + 1 - rounds} of ${ROUNDS}. `}
+          {design?.own && 'A configurator design cannot be bred, so here is another shell; Configure leads back to yours. '}
           {verdict?.text ?? 'Checking whether it can be built …'}
         </p>
         <div>
