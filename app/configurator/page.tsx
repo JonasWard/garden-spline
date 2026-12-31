@@ -27,6 +27,10 @@ import { BeamSettings } from '@/components/ui/configurator/BeamSettings';
 import { PointToolbar } from '@/components/ui/configurator/PointToolbar';
 import { useR3FStore } from '@/store/r3f-store';
 import { ControlPointSettings } from '@/components/ui/configurator/ControlPointSettings';
+import { ModeSwitch } from '@/components/ui/shared/ModeSwitch';
+import { fromCode, type Shell } from '@/lib/breed/genes';
+import { raise } from '@/lib/breed/mat';
+import { toSurface } from '@/lib/breed/to-surface';
 import {
   createDefaultConfiguratorState,
   encodeConfiguratorState,
@@ -35,6 +39,29 @@ import {
 } from '@/components/ui/state-string/densing-state';
 
 const URL_SYNC_DEBOUNCE_MS = 300;
+
+/** Two crossing layers of the laths that shells are bred from. */
+const BRED_BEAM = { type: 'stack', width: 0.05, height: 0.03, count: 1, up: true } as const;
+
+/** A bred shell as a design of its own. */
+const fromShell = (shell: Shell): ConfiguratorState => {
+  const { surface, axis } = toSurface(shell, raise(shell));
+  const { controlPoints, ...base } = surface;
+  return {
+    axisType: axis,
+    referenceSurfaceBase: base,
+    controlPointDeltas: absoluteToControlPointDeltas(base, controlPoints),
+    beam: BRED_BEAM,
+    viewSettings: createDefaultConfiguratorState().viewSettings
+  };
+};
+
+/** The address of this page with another design; the shell it was made from stays. */
+const addressWith = (encodedState: string): URL => {
+  const url = new URL(window.location.href);
+  url.searchParams.set('state', encodedState);
+  return url;
+};
 
 const applyConfiguratorState = (
   loaded: ConfiguratorState,
@@ -65,6 +92,8 @@ function ConfiguratorPageContent() {
   const [urlHydrated, setUrlHydrated] = useState(false);
   /** After a broken link: the state shown in its place. The URL is kept until this is edited. */
   const [unreadableLinkState, setUnreadableLinkState] = useState<string | null>(null);
+  /** The state a bred shell was turned into, until it is edited, and whether other mats were left out. */
+  const [converted, setConverted] = useState<{ state: string; partial: boolean } | null>(null);
   const [cameraFitKey, setCameraFitKey] = useState(0);
   const [pdfExportKey, setPdfExportKey] = useState(0);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
@@ -100,7 +129,11 @@ function ConfiguratorPageContent() {
   }, [encodedState, pathname]);
 
   useEffect(() => {
-    const { state: loaded, readable } = loadConfiguratorState(searchParams.get('state'));
+    const shell = searchParams.get('state') ? null : fromCode(searchParams.get('shell'));
+    const { state: loaded, readable } = shell
+      ? { state: fromShell(shell), readable: true }
+      : loadConfiguratorState(searchParams.get('state'));
+    if (shell) setConverted({ state: encodeConfiguratorState(loaded), partial: shell.mats.length > 1 });
     setUnreadableLinkState(readable ? null : encodeConfiguratorState(loaded));
     applyConfiguratorState(loaded, {
       setAxisType,
@@ -118,10 +151,8 @@ function ConfiguratorPageContent() {
     if (!urlHydrated || !encodedState || encodedState === unreadableLinkState) return;
     setUnreadableLinkState(null);
     const id = window.setTimeout(() => {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('state') === encodedState) return;
-      url.searchParams.set('state', encodedState);
-      window.history.replaceState(null, '', url);
+      if (new URLSearchParams(window.location.search).get('state') === encodedState) return;
+      window.history.replaceState(null, '', addressWith(encodedState));
     }, URL_SYNC_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
   }, [urlHydrated, encodedState, unreadableLinkState]);
@@ -179,7 +210,7 @@ function ConfiguratorPageContent() {
   const onStartFrom = (shape: ShapeType) => {
     const columns = Math.max(referenceSurfaceBase.n, shape.type === 'wave' ? 4 * shape.count : 4);
     const base = withDivisions(referenceSurfaceBase, columns, Math.max(referenceSurfaceBase.m, 4));
-    window.history.replaceState(null, '', `?state=${encodeURIComponent(encodedState ?? '')}`);
+    if (encodedState) window.history.replaceState(null, '', addressWith(encodedState));
     window.history.pushState(null, '', window.location.href);
     setReferenceSurfaceBase(base);
     setControlPointDeltas(absoluteToControlPointDeltas(base, getShapeControlPoints(base, shape)));
@@ -187,7 +218,7 @@ function ConfiguratorPageContent() {
   };
 
   return (
-    <div className="w-full h-dvh relative overflow-hidden">
+    <div className="configurator-page w-full h-dvh relative overflow-hidden">
       {/* Shell overlay uses world XZ origin as pattern center — matches centered makeControlGrid footprint. */}
       <SceneBoundary>
         <GridShellScene
@@ -216,6 +247,23 @@ function ConfiguratorPageContent() {
       {tooLarge && (
         <SceneMessage>Too many beams to draw. Use larger or fewer pattern repeats, or a smaller surface.</SceneMessage>
       )}
+
+      {converted !== null && converted.state === encodedState && (
+        <SceneMessage>
+          This surface follows the shell you bred. Openings are closed and the laths are laid out anew.
+          {converted.partial && ' Only its first mat is here, since a design has one surface.'}
+        </SceneMessage>
+      )}
+
+      <ModeSwitch
+        mode="configurator"
+        shell={searchParams.get('shell')}
+        state={encodedState}
+        onLeave={() => {
+          // The address follows edits with a delay; Back should return to the last one.
+          if (encodedState && encodedState !== unreadableLinkState) window.history.replaceState(null, '', addressWith(encodedState));
+        }}
+      />
 
       <ZoomToExtentsButton onClick={() => setCameraFitKey((k) => k + 1)} />
 

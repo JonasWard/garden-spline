@@ -1,0 +1,44 @@
+.mode-switch {
+  position: absolute;
+  top: calc(1rem + env(safe-area-inset-top));
+  left: calc(1rem + env(safe-area-inset-left));
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: 0.75rem;
+  background: #1a1a1ae6;
+  color: #fbf0df;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mode-switch > * {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: 0.625rem;
+}
+
+.mode-switch > a:hover {
+  background: rgb(251 240 223 / 0.12);
+}
+
+.mode-switch > a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.mode-switch > [aria-current] {
+  background: #fbf0df;
+  color: #1a1a1a;
+}
+
+.mode-switch > .mode-switch-home {
+  padding: 0 0.5rem;
+}
+
+.mode-switch-home img {
+  width: 1.75rem;
+  height: 1.75rem;
+}

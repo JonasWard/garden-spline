@@ -49,10 +49,11 @@
 
 .breeder-choices {
   position: absolute;
-  inset: calc(0.75rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right)) auto calc(0.75rem + env(safe-area-inset-left));
+  inset: calc(0.75rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right)) auto calc(15.5rem + env(safe-area-inset-left));
   display: flex;
-  justify-content: space-between;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 1.25rem;
   pointer-events: none;
 }
 
@@ -64,6 +65,12 @@
 .breeder-choices button {
   background: rgb(38 48 31 / 0.8);
   pointer-events: auto;
+}
+
+.breeder .mode-switch {
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: calc(0.75rem + env(safe-area-inset-left));
+  background: rgb(38 48 31 / 0.9);
 }
 
 /* Paler towards the bottom, where the surface is flatter. */
@@ -227,7 +234,7 @@
   }
 
   .breeder-legend {
-    top: calc(0.75rem + env(safe-area-inset-top));
+    top: calc(4.5rem + env(safe-area-inset-top));
     bottom: auto;
   }
 
